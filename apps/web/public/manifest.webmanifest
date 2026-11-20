@@ -3,9 +3,9 @@
   "short_name": "Farmatics",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#f7f6f2",
-  "theme_color": "#1f6f43",
-  "description": "Poultry, livestock and store management for the farm.",
+  "background_color": "#f6f3ec",
+  "theme_color": "#2f4a37",
+  "description": "Poultry, livestock and store management for Dayo Farm.",
   "icons": [
     {
       "src": "/icon.svg",

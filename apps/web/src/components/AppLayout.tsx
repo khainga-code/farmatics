@@ -63,7 +63,10 @@ export function AppLayout({
     <div className="app-shell">
       <header className="app-header">
         <div className="app-heading">
-          <p className="app-eyebrow">{farm?.name ?? 'Your farm'}</p>
+          <p className="app-eyebrow">
+            <img className="app-eyebrow-emblem" src="/dayo-emblem.svg" alt="" width={22} height={22} />
+            <span>{farm?.name ?? 'Your farm'}</span>
+          </p>
           <h1 className="app-title">{title}</h1>
           <p className="app-sub">{subtitle ?? (user ? `${user.name} · ${user.phone}` : '')}</p>
         </div>

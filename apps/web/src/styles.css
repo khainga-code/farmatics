@@ -1,3 +1,11 @@
+@font-face {
+  font-family: 'Fraunces';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/fraunces-latin-400.woff2') format('woff2');
+}
+
 :root {
   --green-900: #14402a;
   --green-700: #1f6f43;
@@ -82,24 +90,38 @@ a:hover {
 .brand {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
 }
 
-.brand-mark {
-  display: grid;
-  place-items: center;
-  width: 38px;
-  height: 38px;
-  border-radius: 11px;
-  background: var(--green-50);
-  color: var(--green-700);
+.brand-emblem {
+  width: 46px;
+  height: 46px;
+  flex: none;
+}
+
+.brand-lockup {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
 }
 
 .brand-name {
-  font-weight: 800;
-  letter-spacing: -0.01em;
-  font-size: 17px;
-  color: var(--green-900);
+  font-family: 'Fraunces', Georgia, 'Times New Roman', serif;
+  font-weight: 400;
+  font-size: 18px;
+  line-height: 1;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: #2f4a37;
+  padding-left: 0.2em;
+}
+
+.brand-rule {
+  width: 42px;
+  height: 3px;
+  border-radius: 2px;
+  background: #f0a12e;
 }
 
 .auth-title {
@@ -517,12 +539,28 @@ select.input {
 }
 
 .app-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 7px;
   margin: 0;
   font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.09em;
   text-transform: uppercase;
   color: var(--green-700);
+}
+
+.app-eyebrow-emblem {
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+
+.app-eyebrow span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .app-title {
@@ -1196,9 +1234,23 @@ a.btn {
   }
 
   .report-print-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     margin: 0 0 12px;
     color: var(--muted);
     font-size: 9.5pt;
+  }
+
+  .report-print-emblem {
+    width: 36px;
+    height: 36px;
+    flex: none;
+  }
+
+  .report-print-meta strong,
+  .report-print-meta span {
+    display: block;
   }
 
   .card {

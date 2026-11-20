@@ -24,7 +24,15 @@ export function buildId(parts: readonly string[]): string {
  * keep their names, so they travel with the served shell.
  */
 export function precacheEntries(assets: readonly string[]): string[] {
-  const entries = ['/', '/index.html', '/manifest.webmanifest', '/icon.svg', '/favicon.svg'];
+  const entries = [
+    '/',
+    '/index.html',
+    '/manifest.webmanifest',
+    '/icon.svg',
+    '/favicon.svg',
+    '/dayo-emblem.svg',
+    '/fonts/fraunces-latin-400.woff2',
+  ];
   for (const asset of [...assets].sort()) entries.push(`/${asset}`);
   return entries;
 }

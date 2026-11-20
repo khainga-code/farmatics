@@ -161,13 +161,11 @@ export function AuthShell({
     <div className="auth-shell">
       <div className="auth-card">
         <div className="brand">
-          <span className="brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 64 64" width="28" height="28">
-              <path d="M32 8c10 8 16 17 16 27a16 16 0 0 1-32 0c0-10 6-19 16-27Z" fill="currentColor" />
-              <path d="M32 18v26" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" />
-            </svg>
+          <img className="brand-emblem" src="/dayo-emblem.svg" alt="" width={46} height={46} />
+          <span className="brand-lockup">
+            <span className="brand-name">Dayo Farm</span>
+            <span className="brand-rule" aria-hidden="true" />
           </span>
-          <span className="brand-name">Farmatics</span>
         </div>
         <h1 className="auth-title">{title}</h1>
         <p className="auth-sub">{subtitle}</p>

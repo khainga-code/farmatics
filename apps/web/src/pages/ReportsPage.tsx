@@ -219,10 +219,13 @@ export function ReportsPage() {
       }
     >
       <div className="print-only report-print-meta">
-        <strong>{farm?.name ?? 'Farm reports'}</strong>
-        <span>
-          {period.label} · {formatDate(period.startDay)} – {formatDate(period.endDay)}
-        </span>
+        <img className="report-print-emblem" src="/dayo-emblem.svg" alt="" />
+        <div>
+          <strong>{farm?.name ?? 'Farm reports'}</strong>
+          <span>
+            {period.label} · {formatDate(period.startDay)} – {formatDate(period.endDay)}
+          </span>
+        </div>
       </div>
 
       {loading ? (
