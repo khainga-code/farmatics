@@ -105,8 +105,22 @@ describe('derived balances', () => {
       sold: 100,
       transferredOut: 20,
       transferredIn: 50,
+      born: 0,
       live: 425,
     });
+  });
+
+  it('adds newborn animals to the live count', () => {
+    const counts = batchCounts({
+      initialCount: 30,
+      mortality: [],
+      sold: [4],
+      transferredOut: [],
+      transferredIn: [],
+      born: [2, 3],
+    });
+    expect(counts.born).toBe(5);
+    expect(counts.live).toBe(31);
   });
 
   it('computes feed on hand from receipts, issues and adjustments', () => {
@@ -187,9 +201,10 @@ describe('growth', () => {
 });
 
 describe('species', () => {
-  it('keeps brooding for poultry and sells goats and cattle from arrival', () => {
+  it('sells poultry after brooding and goats, sheep and cattle from arrival', () => {
     expect(saleOpensOn('2026-05-01')).toBe('2026-05-22');
     expect(saleOpensOn('2026-05-01', 'goat')).toBe('2026-05-01');
+    expect(saleOpensOn('2026-05-01', 'sheep')).toBe('2026-05-01');
     expect(saleOpensOn('2026-05-01', 'cattle')).toBe('2026-05-01');
     expect(canSellOn('2026-05-01', '2026-05-10')).toBe(false);
     expect(canSellOn('2026-05-01', '2026-05-10', 'goat')).toBe(true);
@@ -198,6 +213,7 @@ describe('species', () => {
   it('has a weight guard that fits each species', () => {
     expect(maxWeightKg('poultry')).toBe(10);
     expect(maxWeightKg('goat')).toBe(200);
+    expect(maxWeightKg('sheep')).toBe(150);
     expect(maxWeightKg('cattle')).toBe(2000);
   });
 
@@ -206,11 +222,13 @@ describe('species', () => {
     expect(animalWord('poultry', 3)).toBe('birds');
     expect(animalWord('goat', 1)).toBe('goat');
     expect(animalWord('goat', 3)).toBe('goats');
+    expect(animalWord('sheep', 1)).toBe('sheep');
+    expect(animalWord('sheep', 4)).toBe('sheep');
     expect(animalWord('cattle', 1)).toBe('head of cattle');
     expect(animalWord('cattle', 3)).toBe('cattle');
   });
 
-  it('defaults an old batch to poultry and accepts the other species', () => {
+  it('defaults an old batch to poultry and accepts every species', () => {
     const base = {
       houseId: '11111111-1111-4111-8111-111111111111',
       code: 'B-1',
@@ -220,7 +238,8 @@ describe('species', () => {
     const parsed = batchInputSchema.safeParse(base);
     expect(parsed.success && parsed.data.species).toBe('poultry');
     expect(batchInputSchema.safeParse({ ...base, species: 'goat' }).success).toBe(true);
-    expect(batchInputSchema.safeParse({ ...base, species: 'sheep' }).success).toBe(false);
+    expect(batchInputSchema.safeParse({ ...base, species: 'sheep' }).success).toBe(true);
+    expect(batchInputSchema.safeParse({ ...base, species: 'pig' }).success).toBe(false);
   });
 });
 

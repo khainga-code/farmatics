@@ -10,6 +10,7 @@ import {
   onHandFor,
   toAllocations,
   toBatches,
+  toBirths,
   toExpenseApprovals,
   toExpenses,
   toMortality,
@@ -34,6 +35,7 @@ export function DashboardPage() {
   const { data } = useFarmData();
   const batches = toBatches(data.batches);
   const mortality = toMortality(data.mortality_events);
+  const births = toBirths(data.batch_births);
   const sales = toSales(data.bird_sales);
   const transfers = toTransfers(data.bird_transfers);
   const vaccinations = toVaccinations(data.vaccination_events);
@@ -56,7 +58,7 @@ export function DashboardPage() {
 
   const today = toDateOnly(new Date());
   const liveAnimals = batches.reduce(
-    (total, batch) => total + balanceFor(batch, mortality, sales, transfers).live,
+    (total, batch) => total + balanceFor(batch, mortality, sales, transfers, births).live,
     0,
   );
   const feedOnHand = roundKg(

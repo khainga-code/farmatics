@@ -7,8 +7,8 @@
  *      disagree about a balance.
  *   2. A batch has a lifecycle. Arrival sets the day count; poultry may be sold
  *      from day 22; the two vaccinations fall on day 12 and day 21, with a
- *      reminder three days before each. Goats and cattle have no brooding
- *      period and may be sold from arrival.
+ *      reminder three days before each. Goats, sheep and cattle have no
+ *      brooding period and may be sold from arrival.
  *
  * Dates are business dates, not instants: a farm day is `YYYY-MM-DD`, and day
  * 1 is the arrival date. Keeping that arithmetic in shared means the phone and
@@ -50,20 +50,22 @@ export const MORTALITY_CAUSE_LABELS: Record<MortalityCauseCategory, string> = {
 // -------------------------------------------------------------- species ---
 
 /** What a batch holds. Poultry keeps the brooding and vaccination rules. */
-export const SPECIES = ['poultry', 'goat', 'cattle'] as const;
+export const SPECIES = ['poultry', 'goat', 'sheep', 'cattle'] as const;
 
 export type Species = (typeof SPECIES)[number];
 
 export const SPECIES_LABELS: Record<Species, string> = {
   poultry: 'Poultry',
   goat: 'Goats',
+  sheep: 'Sheep',
   cattle: 'Cattle',
 };
 
-/** How the farm would say a count: one bird, two goats, three cattle. */
+/** How the farm would say a count: one bird, two goats, three sheep. */
 export function animalWord(species: Species, count: number): string {
   if (species === 'poultry') return count === 1 ? 'bird' : 'birds';
   if (species === 'goat') return count === 1 ? 'goat' : 'goats';
+  if (species === 'sheep') return 'sheep';
   return count === 1 ? 'head of cattle' : 'cattle';
 }
 
@@ -71,6 +73,7 @@ export function animalWord(species: Species, count: number): string {
 export const MAX_WEIGHT_KG: Record<Species, number> = {
   poultry: 10,
   goat: 200,
+  sheep: 150,
   cattle: 2000,
 };
 
@@ -108,7 +111,7 @@ export function batchDay(arrivalDate: string, onDate: string | Date = new Date()
 
 /**
  * The first day animals may be sold. Poultry wait out brooding until day 22;
- * goats and cattle may leave from arrival.
+ * goats, sheep and cattle may leave from arrival.
  */
 export function saleOpensOn(arrivalDate: string, species: Species = 'poultry'): string {
   return species === 'poultry' ? addDays(arrivalDate, SALE_START_DAY - 1) : toDateOnly(arrivalDate);
@@ -164,6 +167,8 @@ export interface BatchCountsInput {
   sold: ReadonlyArray<number>;
   transferredOut: ReadonlyArray<number>;
   transferredIn: ReadonlyArray<number>;
+  /** Newborn animals added after arrival. Omitted by older records. */
+  born?: ReadonlyArray<number>;
 }
 
 export interface BatchCounts {
@@ -172,6 +177,7 @@ export interface BatchCounts {
   sold: number;
   transferredOut: number;
   transferredIn: number;
+  born: number;
   /** Animals believed alive now. Derived, never stored or edited. */
   live: number;
 }
@@ -182,14 +188,16 @@ export function batchCounts(input: BatchCountsInput): BatchCounts {
   const sold = sum(input.sold);
   const transferredOut = sum(input.transferredOut);
   const transferredIn = sum(input.transferredIn);
+  const born = sum(input.born ?? []);
   return {
     initial: input.initialCount,
     mortality,
     sold,
     transferredOut,
     transferredIn,
+    born,
     live:
-      input.initialCount - mortality - sold - transferredOut + transferredIn,
+      input.initialCount - mortality - sold - transferredOut + transferredIn + born,
   };
 }
 
@@ -314,6 +322,15 @@ export const mortalityInputSchema = z.object({
   clientTime: isoTimestampSchema.optional(),
 });
 
+/** Newborn animals that join a batch after it arrived. */
+export const birthInputSchema = z.object({
+  batchId: uuid,
+  count: z.number().int().min(1, 'Enter at least one newborn.').max(1_000, 'That is too many for one birth.'),
+  note: trimmed(0, 200, 'Keep the note under 200 characters.').optional(),
+  recordedAt: isoTimestampSchema,
+  clientTime: isoTimestampSchema.optional(),
+});
+
 export const transferInputSchema = z
   .object({
     fromBatchId: uuid,
@@ -414,6 +431,7 @@ export const weightInputSchema = z.object({
 export type HouseInput = z.infer<typeof houseInputSchema>;
 export type BatchInput = z.infer<typeof batchInputSchema>;
 export type MortalityInput = z.infer<typeof mortalityInputSchema>;
+export type BirthInput = z.infer<typeof birthInputSchema>;
 export type TransferInput = z.infer<typeof transferInputSchema>;
 export type SaleInput = z.infer<typeof saleInputSchema>;
 export type VaccinationInput = z.infer<typeof vaccinationInputSchema>;

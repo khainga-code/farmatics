@@ -52,7 +52,7 @@ apps/api         34 tests   account flows, sync push and pull, two-phone scenari
 
 Walked through in a browser against the running app:
 
-1. Register "D Ayo Farm" with an owner → verify the six-digit code.
+1. Register "Dayo Farm" with an owner → verify the six-digit code.
 2. Land on the owner dashboard: 18 permissions, 14 offline days, KES.
 3. Create an employee → temporary PIN shown once, marked "PIN not set".
 4. Sign in as that employee with the PIN → forced PIN change, then the

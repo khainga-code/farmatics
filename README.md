@@ -1,6 +1,6 @@
 # Farmatics
 
-Farm and livestock management for D Ayo Farm. Offline-first: staff record work
+Farm and livestock management for Dayo Farm. Offline-first: staff record work
 on their phones whether or not there is signal, and the server reconciles when
 they reconnect.
 

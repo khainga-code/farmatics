@@ -11,6 +11,7 @@ import { downloadCsv } from '../download.js';
 import {
   toAllocations,
   toBatches,
+  toBirths,
   toExpenseApprovals,
   toExpenses,
   toHouses,
@@ -114,6 +115,7 @@ export function ReportsPage() {
           houses: toHouses(data.houses),
           mortality: toMortality(data.mortality_events),
           transfers: toTransfers(data.bird_transfers),
+          births: toBirths(data.batch_births),
           sales: toSales(data.bird_sales),
           allocations: toAllocations(data.sales_allocations),
           returns: toReturns(data.bird_returns),

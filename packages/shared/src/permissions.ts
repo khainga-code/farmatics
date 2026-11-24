@@ -17,6 +17,8 @@ export const PERMISSIONS = [
   'record_vaccination',
   'record_growth',
   'record_transfer',
+  // Individual animals: tags, dams, breeding
+  'manage_animals',
   // Store
   'receive_stock',
   'reserve_feed',
@@ -44,6 +46,7 @@ const operate: Permission[] = [
   'record_vaccination',
   'record_growth',
   'record_transfer',
+  'manage_animals',
   'receive_stock',
   'reserve_feed',
   'allocate_stock',

@@ -4,6 +4,7 @@ export * from './schemas.js';
 export * from './dto.js';
 export * from './sync.js';
 export * from './poultry.js';
+export * from './animals.js';
 export * from './finance.js';
 export * from './allocations.js';
 export * from './health.js';

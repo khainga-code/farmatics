@@ -88,10 +88,11 @@ pull independently, and a phone that has been away for a week does not affect
 the other.
 
 `probes` remains as a development entity and is still used by the sync card's
-test button. The real modules use the same path: `houses`, `batches`,
-`mortality_events`, `bird_transfers`, `bird_sales`, `sales_allocations`,
-`bird_returns`, `vaccination_events`, `stock_items`, `stock_movements`,
-`batch_weights`, `expenses` and `expense_approvals`. Each
+test button. The real modules use the same path: `houses`, `batches`, `animals`,
+`animal_events`, `mortality_events`, `batch_births`, `bird_transfers`,
+`bird_sales`, `sales_allocations`, `bird_returns`, `vaccination_events`,
+`stock_items`, `stock_movements`, `batch_weights`, `expenses` and
+`expense_approvals`. Each
 entity in `apps/api/src/sync/entities.ts` validates its own fields, declares the
 permissions that may write it and, where needed, the permissions that may pull
 it, and re-checks business rules inside the same
@@ -187,6 +188,7 @@ process memory. The deploy, backup and rollback steps are in
 | Offline engine | `packages/sync/test` | Atomic save, outbox ordering, push and pull, retry, permission-change reset, lock and unlock |
 | API | `apps/api/test` | Account flow over HTTP, sync push and pull, cross-tenant attempts, pull access by permission, per-account sign-in limits |
 | Livestock and feed | `apps/api/test/poultry.test.ts` | Houses, batches, sale gate by species, vaccinations, transfers, stock in kg, delivery prices, weighings, tenant boundaries |
+| Individual animals | `apps/api/test/animals.test.ts` | Tags, dam and sire, tracked species, weight ceilings, same-species transfers, breeding, births raising the head count |
 | Finance | `apps/api/test/finance.test.ts` | Expense permissions, one decision per expense, priced and unpriced sales, tenant boundaries |
 | Allocation | `apps/api/test/allocations.test.ts` | Own-allocation sales, walk-in sales, over-allocation, returns, feed issued with the animals, cross-farm ids |
 | Pull access | `apps/api/test/pull-access.test.ts` | Which roles receive expenses, approvals and sale prices |

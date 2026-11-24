@@ -19,6 +19,7 @@ import {
 } from '@farmatics/shared';
 import type {
   Batch,
+  BatchBirth,
   BatchWeight,
   BirdReturn,
   BirdSale,
@@ -77,6 +78,8 @@ export interface ReportInput {
   houses: House[];
   mortality: MortalityEvent[];
   transfers: BirdTransfer[];
+  /** Newborn animals. Omitted by older callers, so treated as none. */
+  births?: BatchBirth[];
   sales: BirdSale[];
   allocations: SalesAllocation[];
   returns: BirdReturn[];
@@ -269,12 +272,15 @@ export function buildFarmReport(
   const salesByBatch = new Map<string, BirdSale[]>();
   const transfersIn = new Map<string, BirdTransfer[]>();
   const transfersOut = new Map<string, BirdTransfer[]>();
+  const birthsByBatch = new Map<string, BatchBirth[]>();
   const issuesByBatch = new Map<string, StockMovement[]>();
   const weightsByBatch = new Map<string, BatchWeight[]>();
   const salesByAllocation = new Map<string, BirdSale[]>();
   const returnsByAllocation = new Map<string, BirdReturn[]>();
 
+  const births = input.births ?? [];
   for (const event of input.mortality) push(mortalityByBatch, event.batchId, event);
+  for (const birth of births) push(birthsByBatch, birth.batchId, birth);
   for (const sale of input.sales) {
     push(salesByBatch, sale.batchId, sale);
     if (sale.allocationId) push(salesByAllocation, sale.allocationId, sale);
@@ -301,6 +307,7 @@ export function buildFarmReport(
       sold: (salesByBatch.get(candidate.id) ?? []).map((item) => item.count),
       transferredOut: (transfersOut.get(candidate.id) ?? []).map((item) => item.count),
       transferredIn: (transfersIn.get(candidate.id) ?? []).map((item) => item.count),
+      born: (birthsByBatch.get(candidate.id) ?? []).map((item) => item.count),
     }).live;
   }
 
@@ -340,14 +347,20 @@ export function buildFarmReport(
         transferredIn: (transfersIn.get(batch.id) ?? [])
           .filter((transfer) => before(transfer.recordedAt))
           .map((transfer) => transfer.count),
+        born: (birthsByBatch.get(batch.id) ?? [])
+          .filter((birth) => before(birth.recordedAt))
+          .map((birth) => birth.count),
       }).live;
     }
 
     const arrivedInPeriod = (transfersIn.get(batch.id) ?? [])
       .filter((transfer) => isInPeriod(transfer.recordedAt, period))
       .reduce((total, transfer) => total + transfer.count, 0);
+    const bornInPeriod = (birthsByBatch.get(batch.id) ?? [])
+      .filter((birth) => isInPeriod(birth.recordedAt, period))
+      .reduce((total, birth) => total + birth.count, 0);
 
-    return Math.max(0, atStart + arrivedInPeriod);
+    return Math.max(0, atStart + arrivedInPeriod + bornInPeriod);
   }
 
   const houseNames = new Map(input.houses.map((house) => [house.id, house.name]));

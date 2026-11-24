@@ -26,7 +26,7 @@ try {
 
   const existing = await db.admin.one<{ id: string }>(
     "select id from farms where name = $1 and deleted_at is null",
-    ['D Ayo Farm'],
+    ['Dayo Farm'],
   );
 
   if (existing) {
@@ -41,7 +41,7 @@ try {
 
     await db.admin.transaction(async (tx) => {
       await tx.query('select set_config($1, $2, true)', ['app.farm_id', farmId]);
-      await tx.query('insert into farms (id, name) values ($1, $2)', [farmId, 'D Ayo Farm']);
+      await tx.query('insert into farms (id, name) values ($1, $2)', [farmId, 'Dayo Farm']);
       await tx.query(
         `insert into users (id, farm_id, name, phone, role, password_hash)
          values ($1, $2, $3, $4, 'owner', $5)`,
@@ -202,6 +202,117 @@ try {
            (id, farm_id, batch_id, count, buyer, note, unit_price_kes, recorded_at, recorded_by)
          values ($1, $2, $3, 2, 'Nakuru market', 'Two steers', 85000, now() - interval '5 days', $4)`,
         [randomUUID(), farmId, cattleBatchId, ownerId],
+      );
+
+      // Sheep: a second small-stock batch, so the species filter and tagged
+      // animal list have more than one kind to show.
+      const sheepHouseId = randomUUID();
+      const sheepBatchId = randomUUID();
+      await tx.query(
+        `insert into houses (id, farm_id, name, note)
+         values ($1, $2, 'Sheep pen', 'Demo sheep housing')`,
+        [sheepHouseId, farmId],
+      );
+      await tx.query(
+        `insert into batches
+           (id, farm_id, house_id, code, breed, arrival_date, initial_count, species, note)
+         values ($1, $2, $3, 'S-2026-01', 'Dorper', current_date - 120, 30, 'sheep', 'Demo sheep flock')`,
+        [sheepBatchId, farmId, sheepHouseId],
+      );
+
+      // Individual goats and sheep: tags, a dam and sire, weighings, a
+      // confirmed pregnancy, an expected one and births that add to the count.
+      const goatDoe = randomUUID();
+      const goatBuck = randomUUID();
+      const goatDoe2 = randomUUID();
+      const sheepEwe = randomUUID();
+      const sheepRam = randomUUID();
+      const sheepEwe2 = randomUUID();
+      const goatKid = randomUUID();
+      const sheepLamb = randomUUID();
+
+      await tx.query(
+        `insert into animals
+           (id, farm_id, batch_id, tag, name, sex, birth_date, breed, notes)
+         values
+           ($1, $7, $8, 'G-001', 'Nala', 'female', current_date - 730, 'Galla', 'Lead doe'),
+           ($2, $7, $8, 'G-002', 'Simba', 'male', current_date - 800, 'Galla', 'Breeding buck'),
+           ($3, $7, $8, 'G-003', 'Zuri', 'female', current_date - 400, 'Galla', null),
+           ($4, $7, $9, 'S-001', 'Lulu', 'female', current_date - 500, 'Dorper', 'Best ewe'),
+           ($5, $7, $9, 'S-002', 'Rambo', 'male', current_date - 600, 'Dorper', 'Breeding ram'),
+           ($6, $7, $9, 'S-003', 'Maya', 'female', current_date - 900, 'Dorper', null)`,
+        [goatDoe, goatBuck, goatDoe2, sheepEwe, sheepRam, sheepEwe2, farmId, goatBatchId, sheepBatchId],
+      );
+      await tx.query(
+        `insert into animals
+           (id, farm_id, batch_id, tag, name, sex, birth_date, dam_id, sire_id, breed, notes)
+         values
+           ($1, $5, $6, 'G-004', 'Kito', 'female', current_date - 80, $2, $3, 'Galla', 'Kid from Nala'),
+           ($4, $5, $7, 'S-004', 'Twin', 'female', current_date - 90, $8, $9, 'Dorper', 'Lamb from Maya')`,
+        [goatKid, goatDoe, goatBuck, sheepLamb, farmId, goatBatchId, sheepBatchId, sheepEwe2, sheepRam],
+      );
+
+      await tx.query(
+        `insert into animal_events
+           (id, farm_id, animal_id, kind, weight_kg, note, recorded_at, recorded_by)
+         values
+           ($1, $6, $7, 'weight', 32.4, 'Condition good', now() - interval '45 days', $11),
+           ($2, $6, $7, 'weight', 34.1, 'Before mating', now() - interval '20 days', $11),
+           ($3, $6, $8, 'weight', 12.5, 'Growing well', now() - interval '10 days', $11),
+           ($4, $6, $9, 'weight', 38.2, 'Body condition 3', now() - interval '15 days', $11),
+           ($5, $6, $10, 'weight', 22.8, 'Lamb sample', now() - interval '12 days', $11)`,
+        [
+          randomUUID(),
+          randomUUID(),
+          randomUUID(),
+          randomUUID(),
+          randomUUID(),
+          farmId,
+          goatDoe,
+          goatKid,
+          sheepEwe,
+          sheepLamb,
+          ownerId,
+        ],
+      );
+      await tx.query(
+        `insert into animal_events (id, farm_id, animal_id, kind, note, recorded_at, recorded_by)
+         values
+           ($1, $3, $4, 'health', 'Dewormed', now() - interval '30 days', $6),
+           ($2, $3, $5, 'health', 'Hoof trim', now() - interval '18 days', $6)`,
+        [randomUUID(), randomUUID(), farmId, goatDoe, sheepEwe, ownerId],
+      );
+      await tx.query(
+        `insert into animal_events
+           (id, farm_id, animal_id, kind, partner_id, note, recorded_at, recorded_by)
+         values
+           ($1, $3, $4, 'mating', $5, 'Observed service', now() - interval '40 days', $6),
+           ($2, $3, $7, 'mating', $8, 'Observed service', now() - interval '60 days', $6)`,
+        [randomUUID(), randomUUID(), farmId, goatDoe, goatBuck, ownerId, sheepEwe, sheepRam],
+      );
+      await tx.query(
+        `insert into animal_events
+           (id, farm_id, animal_id, kind, pregnancy_result, note, recorded_at, recorded_by)
+         values ($1, $2, $3, 'pregnancy', 'confirmed', 'Checked by vet', now() - interval '25 days', $4)`,
+        [randomUUID(), farmId, goatDoe, ownerId],
+      );
+      await tx.query(
+        `insert into animal_events
+           (id, farm_id, animal_id, kind, offspring_count, note, recorded_at, recorded_by)
+         values
+           ($1, $3, $4, 'birth', 1, 'Kid from Nala', now() - interval '80 days', $6),
+           ($2, $3, $5, 'birth', 2, 'Twins from Maya', now() - interval '90 days', $6)`,
+        [randomUUID(), randomUUID(), farmId, goatDoe, sheepEwe2, ownerId],
+      );
+      // The births also raised each batch's head count, mirroring what the
+      // phone writes when a birth is recorded.
+      await tx.query(
+        `insert into batch_births
+           (id, farm_id, batch_id, count, note, recorded_at, recorded_by)
+         values
+           ($1, $3, $4, 1, 'Kid from Nala', now() - interval '80 days', $6),
+           ($2, $3, $5, 2, 'Twins from Maya', now() - interval '90 days', $6)`,
+        [randomUUID(), randomUUID(), farmId, goatBatchId, sheepBatchId, ownerId],
       );
 
       // Birds handed to the demo salesperson, so the Sales screen has data.

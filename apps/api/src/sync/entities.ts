@@ -1,11 +1,15 @@
 import type { Db } from '@farmatics/db';
 import {
   allocationInputSchema,
+  animalEventInputSchema,
+  animalInputSchema,
   batchInputSchema,
+  birthInputSchema,
   birdReturnInputSchema,
   expenseApprovalInputSchema,
   expenseInputSchema,
   houseInputSchema,
+  isTrackedSpecies,
   maxWeightKg,
   mortalityInputSchema,
   saleInputSchema,
@@ -18,7 +22,10 @@ import {
   vaccinationInputSchema,
   weightInputSchema,
   type AllocationInput,
+  type AnimalEventInput,
+  type AnimalInput,
   type BatchInput,
+  type BirthInput,
   type BirdReturnInput,
   type ExpenseApprovalInput,
   type ExpenseInput,
@@ -230,6 +237,57 @@ async function requireBatch(
   };
 }
 
+/** An animal plus the batch it lives in, scoped to the caller's farm. */
+async function requireAnimal(
+  tx: Db,
+  farmId: string,
+  animalId: unknown,
+): Promise<{
+  id: string;
+  batch_id: string;
+  tag: string;
+  sex: 'female' | 'male';
+  species: Species;
+}> {
+  const row = await tx.one<{
+    id: string;
+    batch_id: string;
+    tag: string;
+    sex: 'female' | 'male';
+    species: Species;
+  }>(
+    `select a.id, a.batch_id, a.tag, a.sex, b.species
+       from animals a
+       join batches b on b.id = a.batch_id
+      where a.id = $1 and a.farm_id = $2 and a.deleted_at is null`,
+    [animalId, farmId],
+  );
+  if (!row) {
+    throw new SyncValidationError(
+      'unknown_animal',
+      'That animal is not on this farm. Refresh and choose it again.',
+    );
+  }
+  return row;
+}
+
+function animalEventPermissions(input: AnimalEventInput): Permission[] {
+  switch (input.kind) {
+    case 'weight':
+      return ['record_growth'];
+    case 'health':
+      return ['record_vaccination'];
+    case 'mortality':
+      return ['record_mortality'];
+    case 'sale':
+      return ['record_sale'];
+    case 'transfer':
+      return ['record_transfer'];
+    default:
+      return ['manage_animals'];
+  }
+}
+
 /**
  * Birds alive, computed from the events. The same query backs the phone's
  * display, so the server and the screen cannot disagree.
@@ -242,6 +300,7 @@ async function liveCount(tx: Db, farmId: string, batchId: string): Promise<numbe
        - coalesce((select sum(count) from bird_sales where batch_id = b.id and deleted_at is null), 0)
        - coalesce((select sum(count) from bird_transfers where from_batch_id = b.id and deleted_at is null), 0)
        + coalesce((select sum(count) from bird_transfers where to_batch_id = b.id and deleted_at is null), 0)
+       + coalesce((select sum(count) from batch_births where batch_id = b.id and deleted_at is null), 0)
        as live
      from batches b
      where b.id = $1 and b.farm_id = $2`,
@@ -457,6 +516,44 @@ const mortalityEntity: SyncEntity = {
         count: num(row['count']),
         cause: row['cause'],
         causeCategory: row['cause_category'],
+        recordedAt: asIso(row['recorded_at']),
+        recordedBy: row['recorded_by'],
+        clientTime: asIso(row['client_time']),
+      },
+    };
+  },
+};
+
+const birthEntity: SyncEntity = {
+  table: 'batch_births',
+  schema: birthInputSchema,
+  permissionsFor: () => ['manage_animals'],
+
+  async insert(tx, ctx, id, data) {
+    const input = data as BirthInput;
+    await requireBatch(tx, ctx.farmId, input.batchId);
+
+    const row = await insertOne(tx, 'batch_births', {
+      id,
+      farm_id: ctx.farmId,
+      batch_id: input.batchId,
+      count: input.count,
+      note: input.note ?? null,
+      ...eventColumns(ctx, input),
+    });
+    return row ? { changeSeq: String(row.change_seq) } : null;
+  },
+
+  toChange(row) {
+    return {
+      table: 'batch_births',
+      id: String(row['id']),
+      changeSeq: String(row['change_seq']),
+      deletedAt: asIso(row['deleted_at']),
+      data: {
+        batchId: row['batch_id'],
+        count: num(row['count']),
+        note: row['note'],
         recordedAt: asIso(row['recorded_at']),
         recordedBy: row['recorded_by'],
         clientTime: asIso(row['client_time']),
@@ -1027,11 +1124,196 @@ const birdReturnEntity: SyncEntity = {
   },
 };
 
+const animalEntity: SyncEntity = {
+  table: 'animals',
+  schema: animalInputSchema,
+  permissionsFor: () => ['manage_animals'],
+
+  async insert(tx, ctx, id, data) {
+    const input = data as AnimalInput;
+    const batch = await requireBatch(tx, ctx.farmId, input.batchId);
+
+    // Individual records are for the small stock: poultry and cattle are
+    // counted as a batch only.
+    if (!isTrackedSpecies(batch.species)) {
+      throw new SyncValidationError(
+        'species_not_tracked',
+        'Individual animals are for goats and sheep. Record poultry and cattle as a batch count.',
+      );
+    }
+
+    if (input.damId) {
+      if (input.damId === id) {
+        throw new SyncValidationError('invalid_dam', 'An animal cannot be its own dam.');
+      }
+      const dam = await requireAnimal(tx, ctx.farmId, input.damId);
+      if (dam.sex !== 'female') {
+        throw new SyncValidationError('invalid_dam', 'A dam must be a female animal.');
+      }
+    }
+
+    if (input.sireId) {
+      if (input.sireId === id) {
+        throw new SyncValidationError('invalid_sire', 'An animal cannot be its own sire.');
+      }
+      const sire = await requireAnimal(tx, ctx.farmId, input.sireId);
+      if (sire.sex !== 'male') {
+        throw new SyncValidationError('invalid_sire', 'A sire must be a male animal.');
+      }
+    }
+
+    try {
+      const row = await insertOne(tx, 'animals', {
+        id,
+        farm_id: ctx.farmId,
+        batch_id: input.batchId,
+        tag: input.tag,
+        name: input.name ?? null,
+        sex: input.sex,
+        birth_date: input.birthDate ?? null,
+        dam_id: input.damId ?? null,
+        sire_id: input.sireId ?? null,
+        breed: input.breed ?? null,
+        notes: input.notes ?? null,
+      });
+      return row ? { changeSeq: String(row.change_seq) } : null;
+    } catch (error) {
+      if ((error as { code?: string }).code === '23505') {
+        throw new SyncValidationError(
+          'duplicate_tag',
+          'Another animal already uses that tag. Give this one a different tag.',
+        );
+      }
+      throw error;
+    }
+  },
+
+  toChange(row) {
+    return {
+      table: 'animals',
+      id: String(row['id']),
+      changeSeq: String(row['change_seq']),
+      deletedAt: asIso(row['deleted_at']),
+      data: {
+        batchId: row['batch_id'],
+        tag: row['tag'],
+        name: row['name'],
+        sex: row['sex'],
+        birthDate: asDateOnly(row['birth_date']),
+        damId: row['dam_id'],
+        sireId: row['sire_id'],
+        breed: row['breed'],
+        notes: row['notes'],
+      },
+    };
+  },
+};
+
+const animalEventEntity: SyncEntity = {
+  table: 'animal_events',
+  schema: animalEventInputSchema,
+  permissionsFor: (data) => animalEventPermissions(data as AnimalEventInput),
+
+  async insert(tx, ctx, id, data) {
+    const input = data as AnimalEventInput;
+    const animal = await requireAnimal(tx, ctx.farmId, input.animalId);
+
+    if (input.kind === 'weight' && input.weightKg > maxWeightKg(animal.species)) {
+      throw new SyncValidationError(
+        'invalid_weight',
+        `That is too heavy for ${SPECIES_LABELS[animal.species].toLowerCase()}. Check the weight and the units.`,
+      );
+    }
+
+    if (input.kind === 'transfer') {
+      if (input.toBatchId === animal.batch_id) {
+        throw new SyncValidationError(
+          'same_batch',
+          'The animal is already in that batch. Choose a different batch.',
+        );
+      }
+      const target = await requireBatch(tx, ctx.farmId, input.toBatchId, 'batch');
+      if (target.species !== animal.species) {
+        throw new SyncValidationError(
+          'species_mismatch',
+          `Choose a ${SPECIES_LABELS[animal.species].toLowerCase()} batch for this animal.`,
+        );
+      }
+    }
+
+    if (input.kind === 'mating' && input.partnerId) {
+      const partner = await requireAnimal(tx, ctx.farmId, input.partnerId);
+      if (partner.id === animal.id) {
+        throw new SyncValidationError('invalid_partner', 'Choose another animal as the partner.');
+      }
+      if (partner.sex !== 'male') {
+        throw new SyncValidationError('invalid_partner', 'The partner must be a male animal.');
+      }
+      if (partner.species !== animal.species) {
+        throw new SyncValidationError(
+          'species_mismatch',
+          'The partner must be the same kind of animal.',
+        );
+      }
+    }
+
+    const row = await insertOne(tx, 'animal_events', {
+      id,
+      farm_id: ctx.farmId,
+      animal_id: animal.id,
+      kind: input.kind,
+      weight_kg: input.kind === 'weight' ? input.weightKg : null,
+      cause: input.kind === 'mortality' ? (input.cause ?? null) : null,
+      cause_category:
+        input.kind === 'mortality' ? (input.causeCategory ?? null) : null,
+      buyer: input.kind === 'sale' ? (input.buyer ?? null) : null,
+      unit_price_kes: input.kind === 'sale' ? (input.unitPriceKes ?? null) : null,
+      to_batch_id: input.kind === 'transfer' ? input.toBatchId : null,
+      partner_id: input.kind === 'mating' ? (input.partnerId ?? null) : null,
+      pregnancy_result: input.kind === 'pregnancy' ? input.result : null,
+      offspring_count: input.kind === 'birth' ? input.offspringCount : null,
+      note: input.note ?? null,
+      ...eventColumns(ctx, input),
+    });
+    return row ? { changeSeq: String(row.change_seq) } : null;
+  },
+
+  toChange(row) {
+    return {
+      table: 'animal_events',
+      id: String(row['id']),
+      changeSeq: String(row['change_seq']),
+      deletedAt: asIso(row['deleted_at']),
+      data: {
+        animalId: row['animal_id'],
+        kind: row['kind'],
+        weightKg: row['weight_kg'] === null ? null : num(row['weight_kg']),
+        cause: row['cause'],
+        causeCategory: row['cause_category'],
+        buyer: row['buyer'],
+        unitPriceKes: row['unit_price_kes'] === null ? null : num(row['unit_price_kes']),
+        toBatchId: row['to_batch_id'],
+        partnerId: row['partner_id'],
+        pregnancyResult: row['pregnancy_result'],
+        offspringCount:
+          row['offspring_count'] === null ? null : num(row['offspring_count']),
+        note: row['note'],
+        recordedAt: asIso(row['recorded_at']),
+        recordedBy: row['recorded_by'],
+        clientTime: asIso(row['client_time']),
+      },
+    };
+  },
+};
+
 const ENTITIES: SyncEntity[] = [
   probeEntity,
   houseEntity,
   batchEntity,
+  animalEntity,
+  animalEventEntity,
   mortalityEntity,
+  birthEntity,
   transferEntity,
   saleEntity,
   allocationEntity,
@@ -1056,7 +1338,10 @@ export const entitySchemas = {
   probes: probeSchema,
   houses: houseInputSchema,
   batches: batchInputSchema,
+  animals: animalInputSchema,
+  animal_events: animalEventInputSchema,
   mortality_events: mortalityInputSchema,
+  batch_births: birthInputSchema,
   bird_transfers: transferInputSchema,
   bird_sales: saleInputSchema,
   sales_allocations: allocationInputSchema,

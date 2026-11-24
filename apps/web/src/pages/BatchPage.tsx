@@ -1,15 +1,18 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
 import {
+  ANIMAL_SEX_LABELS,
   MORTALITY_CAUSE_CATEGORIES,
   MORTALITY_CAUSE_LABELS,
   SPECIES_LABELS,
+  animalInputSchema,
   animalWord,
   batchDay,
   batchFinance,
   canSellOn,
   feedCostKes,
   feedPerKgSoldKg,
+  isTrackedSpecies,
   latestWeight,
   maxWeightKg,
   mortalityInputSchema,
@@ -23,6 +26,7 @@ import {
   vaccinationSchedule,
   vaccinationState,
   weightInputSchema,
+  type AnimalLifecycleStatus,
   type MortalityCauseCategory,
   type Species,
 } from '@farmatics/shared';
@@ -31,11 +35,17 @@ import { AppLayout } from '../components/AppLayout.js';
 import { Alert, Badge, Button, Field } from '../components/ui.js';
 import {
   allocationBalanceFor,
+  animalsAtBatch,
+  animalStatusFor,
   balanceFor,
+  eventsForAnimal,
   feedUsedBy,
   onHandFor,
   toAllocations,
+  toAnimals,
+  toAnimalEvents,
   toBatches,
+  toBirths,
   toExpenseApprovals,
   toExpenses,
   toHouses,
@@ -48,6 +58,7 @@ import {
   toVaccinations,
   toWeights,
   useFarmData,
+  type Animal,
 } from '../local.js';
 import { saveAndConfirm } from '../save.js';
 import { notify } from '../toast.js';
@@ -55,6 +66,13 @@ import { formatKes } from './FinancePage.js';
 import { formatDate } from './PoultryPage.js';
 
 type Action = 'mortality' | 'transfer' | 'sale' | 'vaccination' | 'feed' | 'weight' | null;
+
+const ANIMAL_STATUS_LABELS: Record<AnimalLifecycleStatus, string> = {
+  alive: 'Alive',
+  dead: 'Died',
+  sold: 'Sold',
+  transferred: 'Moved',
+};
 
 interface HistoryRow {
   id: string;
@@ -70,6 +88,7 @@ export function BatchPage() {
   const { data, loading } = useFarmData();
 
   const [action, setAction] = useState<Action>(null);
+  const [showAnimalForm, setShowAnimalForm] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -89,6 +108,7 @@ export function BatchPage() {
   const houses = toHouses(data.houses);
   const house = houses.find((item) => item.id === batch.houseId);
   const mortality = toMortality(data.mortality_events);
+  const births = toBirths(data.batch_births);
   const sales = toSales(data.bird_sales);
   const returns = toReturns(data.bird_returns);
   const transfers = toTransfers(data.bird_transfers);
@@ -97,10 +117,22 @@ export function BatchPage() {
   const movements = toStockMovements(data.stock_movements);
   const weights = toWeights(data.batch_weights).filter((sample) => sample.batchId === batch.id);
 
-  const balance = balanceFor(batch, mortality, sales, transfers);
+  const balance = balanceFor(batch, mortality, sales, transfers, births);
   const species = batch.species;
   const isPoultryBatch = species === 'poultry';
+  const isTracked = isTrackedSpecies(species);
   const animal = (value: number) => animalWord(species, value);
+  const animals = toAnimals(data.animals);
+  const animalEvents = toAnimalEvents(data.animal_events);
+  const trackedAnimals = isTracked
+    ? animalsAtBatch(batch.id, animals, animalEvents)
+    : [];
+  const sameSpeciesAnimals = isTracked
+    ? animals.filter(
+        (item) =>
+          batches.find((candidate) => candidate.id === item.batchId)?.species === species,
+      )
+    : [];
   const feed = feedCostKes(
     movements.filter((movement) => movement.kind === 'issue' && movement.batchId === batch.id),
     movements,
@@ -166,6 +198,15 @@ export function BatchPage() {
         at: event.recordedAt,
         title: `Sale: ${event.count} ${animal(event.count)}`,
         detail: event.buyer ? `Buyer: ${event.buyer}` : 'No buyer recorded',
+        tone: 'green' as const,
+      })),
+    ...births
+      .filter((event) => event.batchId === batch.id)
+      .map((event) => ({
+        id: event.id,
+        at: event.recordedAt,
+        title: `Birth: ${event.count} ${animal(event.count)}`,
+        detail: event.note ?? 'Newborn animals added to the batch',
         tone: 'green' as const,
       })),
     ...transfers
@@ -273,6 +314,7 @@ export function BatchPage() {
             <Stat label="Mortality" value={balance.mortality} />
             <Stat label="Sold" value={balance.sold} />
             <Stat label="Transferred" value={balance.transferredOut} />
+            {balance.born > 0 && <Stat label="Born on farm" value={balance.born} />}
             <Stat label="Feed used" value={`${feedUsed} kg`} />
             <Stat
               label="Avg weight"
@@ -309,6 +351,110 @@ export function BatchPage() {
           )}
         </div>
       </section>
+
+      {isTracked && (
+        <section className="card">
+          <div className="card-head">
+            <h2 className="card-title">Individual animals</h2>
+            <Badge>
+              {trackedAnimals.length} tagged
+            </Badge>
+          </div>
+          <div className="card-body">
+            {can('manage_animals') && (
+              <div className="sync-actions">
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    setError(null);
+                    setShowAnimalForm((open) => !open);
+                  }}
+                >
+                  {showAnimalForm ? 'Cancel' : 'Tag an animal'}
+                </Button>
+              </div>
+            )}
+            {showAnimalForm && can('manage_animals') && (
+              <AddAnimalForm
+                species={species}
+                dams={sameSpeciesAnimals.filter((item) => item.sex === 'female')}
+                sires={sameSpeciesAnimals.filter((item) => item.sex === 'male')}
+                busy={busy}
+                onCancel={() => setShowAnimalForm(false)}
+                onSave={async (payload) => {
+                  const parsed = animalInputSchema.safeParse({
+                    batchId: batch.id,
+                    ...payload,
+                  });
+                  if (!parsed.success) {
+                    return fail(parsed.error.issues[0]?.message ?? 'Check the animal.');
+                  }
+                  setBusy(true);
+                  try {
+                    await save('animals', parsed.data, 'Animal recorded');
+                    setShowAnimalForm(false);
+                  } catch {
+                    fail('Could not save on this phone. Try again.');
+                  }
+                }}
+              />
+            )}
+            {trackedAnimals.length === 0 ? (
+              <p className="muted">
+                No {animalWord(species, 2)} are tagged in this batch yet. Tag one to follow its
+                weight, health, breeding and where it goes.
+              </p>
+            ) : (
+              <ul className="list">
+                {trackedAnimals
+                  .slice()
+                  .sort((left, right) => left.tag.localeCompare(right.tag))
+                  .map((item) => {
+                    const own = eventsForAnimal(item.id, animalEvents);
+                    const status = animalStatusFor(item.id, animalEvents);
+                    const lastWeighing = [...own]
+                      .reverse()
+                      .find((event) => event.kind === 'weight');
+                    return (
+                      <li className="list-item" key={item.id}>
+                        <div>
+                          <div className="list-title">
+                            <Link to={`/poultry/${batch.id}/animals/${item.id}`}>
+                              {item.tag}
+                            </Link>
+                            {item.name && <span>{item.name}</span>}
+                            <Badge>{ANIMAL_SEX_LABELS[item.sex]}</Badge>
+                            {status.status !== 'alive' && (
+                              <Badge tone={status.status === 'dead' ? 'red' : 'neutral'}>
+                                {ANIMAL_STATUS_LABELS[status.status]}
+                              </Badge>
+                            )}
+                            {item.dirty && <Badge tone="amber">Not sent</Badge>}
+                          </div>
+                          <div className="list-sub">
+                            {item.breed ?? 'Breed not set'}
+                            {item.birthDate ? ` · born ${formatDate(item.birthDate)}` : ''}
+                            {lastWeighing?.weightKg
+                              ? ` · ${lastWeighing.weightKg} kg last weighing`
+                              : ' · no weighing yet'}
+                          </div>
+                        </div>
+                        <div className="list-actions">
+                          <Link
+                            className="btn btn--ghost"
+                            to={`/poultry/${batch.id}/animals/${item.id}`}
+                          >
+                            Open
+                          </Link>
+                        </div>
+                      </li>
+                    );
+                  })}
+              </ul>
+            )}
+          </div>
+        </section>
+      )}
 
       {can('view_finance') && (
         <section className="card">
@@ -1071,6 +1217,158 @@ function FeedForm({
         <Field label="Note" value={note} onChange={(event) => setNote(event.target.value)} />
         <Button type="submit" loading={busy} disabled={!stockItemId}>
           Save
+        </Button>
+      </form>
+    </FormShell>
+  );
+}
+
+function AddAnimalForm({
+  species,
+  dams,
+  sires,
+  onSave,
+  onCancel,
+  busy,
+}: {
+  species: Species;
+  dams: Animal[];
+  sires: Animal[];
+  onSave: (payload: {
+    tag: string;
+    name?: string;
+    sex: 'female' | 'male';
+    birthDate?: string;
+    damId?: string;
+    sireId?: string;
+    breed?: string;
+    notes?: string;
+  }) => void;
+  onCancel: () => void;
+  busy: boolean;
+}) {
+  const [tag, setTag] = useState('');
+  const [name, setName] = useState('');
+  const [sex, setSex] = useState<'female' | 'male'>('female');
+  const [birthDate, setBirthDate] = useState('');
+  const [damId, setDamId] = useState('');
+  const [sireId, setSireId] = useState('');
+  const [breed, setBreed] = useState('');
+  const [notes, setNotes] = useState('');
+
+  const word = animalWord(species, 1);
+
+  return (
+    <FormShell title={`Tag a ${word}`} onCancel={onCancel}>
+      <form
+        className="form form--inline"
+        onSubmit={(event: FormEvent) => {
+          event.preventDefault();
+          onSave({
+            tag: tag.trim(),
+            name: name.trim() || undefined,
+            sex,
+            birthDate: birthDate || undefined,
+            damId: damId || undefined,
+            sireId: sireId || undefined,
+            breed: breed.trim() || undefined,
+            notes: notes.trim() || undefined,
+          });
+        }}
+        noValidate
+      >
+        <Field
+          label="Tag"
+          value={tag}
+          onChange={(event) => setTag(event.target.value)}
+          placeholder="e.g. G-004"
+          hint="Tags are unique on the farm."
+          required
+        />
+        <Field
+          label="Name (optional)"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          placeholder="e.g. Nala"
+        />
+        <div className="field">
+          <label className="field-label" htmlFor="animal-sex">
+            Sex
+          </label>
+          <select
+            id="animal-sex"
+            className="input"
+            value={sex}
+            onChange={(event) => setSex(event.target.value as 'female' | 'male')}
+          >
+            <option value="female">Female</option>
+            <option value="male">Male</option>
+          </select>
+        </div>
+        <Field
+          label="Birth date (optional)"
+          type="date"
+          value={birthDate}
+          onChange={(event) => setBirthDate(event.target.value)}
+          max={toDateOnly(new Date())}
+        />
+        <div className="field">
+          <label className="field-label" htmlFor="animal-dam">
+            Dam (mother)
+          </label>
+          <select
+            id="animal-dam"
+            className="input"
+            value={damId}
+            onChange={(event) => setDamId(event.target.value)}
+          >
+            <option value="">Not recorded</option>
+            {dams
+              .slice()
+              .sort((left, right) => left.tag.localeCompare(right.tag))
+              .map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.tag}
+                  {item.name ? ` · ${item.name}` : ''}
+                </option>
+              ))}
+          </select>
+        </div>
+        <div className="field">
+          <label className="field-label" htmlFor="animal-sire">
+            Sire (father)
+          </label>
+          <select
+            id="animal-sire"
+            className="input"
+            value={sireId}
+            onChange={(event) => setSireId(event.target.value)}
+          >
+            <option value="">Not recorded</option>
+            {sires
+              .slice()
+              .sort((left, right) => left.tag.localeCompare(right.tag))
+              .map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.tag}
+                  {item.name ? ` · ${item.name}` : ''}
+                </option>
+              ))}
+          </select>
+        </div>
+        <Field
+          label="Breed (optional)"
+          value={breed}
+          onChange={(event) => setBreed(event.target.value)}
+          placeholder="e.g. Galla"
+        />
+        <Field
+          label="Notes (optional)"
+          value={notes}
+          onChange={(event) => setNotes(event.target.value)}
+        />
+        <Button type="submit" loading={busy}>
+          Save animal
         </Button>
       </form>
     </FormShell>

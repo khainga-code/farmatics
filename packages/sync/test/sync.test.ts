@@ -63,7 +63,7 @@ const user: UserDto = {
 
 const farm: FarmDto = {
   id: user.farmId,
-  name: 'D Ayo Farm',
+  name: 'Dayo Farm',
   currency: 'KES',
   offlineDaysAllowed: 14,
 };

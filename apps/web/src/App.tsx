@@ -5,6 +5,7 @@ import { useAuth } from './auth.js';
 import { LockScreen } from './components/LockScreen.js';
 import { ToastHost } from './components/ToastHost.js';
 import { AccountPage } from './pages/AccountPage.js';
+import { AnimalPage } from './pages/AnimalPage.js';
 import { BatchPage } from './pages/BatchPage.js';
 import { DashboardPage } from './pages/DashboardPage.js';
 import { FinancePage } from './pages/FinancePage.js';
@@ -94,6 +95,14 @@ export function App() {
         element={
           <RequireAuth>
             <BatchPage />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/poultry/:batchId/animals/:animalId"
+        element={
+          <RequireAuth>
+            <AnimalPage />
           </RequireAuth>
         }
       />

@@ -63,7 +63,7 @@ export function RegisterPage() {
           label="Farm name"
           name="farmName"
           autoComplete="organization"
-          placeholder="e.g. D Ayo Farm"
+          placeholder="e.g. Dayo Farm"
           value={values.farmName}
           onChange={set('farmName')}
           error={fieldErrors['farmName']}

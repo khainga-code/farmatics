@@ -134,7 +134,7 @@ async function registerFarm() {
     method: 'POST',
     url: '/api/v1/auth/register',
     payload: {
-      farmName: 'D Ayo Farm',
+      farmName: 'Dayo Farm',
       ownerName: 'Samuel Khainga',
       phone: '0712000001',
       password: 'farmatics2026',

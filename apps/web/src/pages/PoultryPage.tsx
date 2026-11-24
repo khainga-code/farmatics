@@ -8,6 +8,7 @@ import {
   batchInputSchema,
   canSellOn,
   houseInputSchema,
+  isTrackedSpecies,
   reminderIsDue,
   saleOpensOn,
   toDateOnly,
@@ -20,8 +21,12 @@ import { useAuth } from '../auth.js';
 import { AppLayout } from '../components/AppLayout.js';
 import { Alert, Badge, Button, Field } from '../components/ui.js';
 import {
+  animalsAtBatch,
   balanceFor,
+  toAnimals,
+  toAnimalEvents,
   toBatches,
+  toBirths,
   toHouses,
   toMortality,
   toSales,
@@ -51,9 +56,12 @@ export function PoultryPage() {
   );
   const batches = allBatches.filter((batch) => filter === 'all' || batch.species === filter);
   const mortality = toMortality(data.mortality_events);
+  const births = toBirths(data.batch_births);
   const sales = toSales(data.bird_sales);
   const transfers = toTransfers(data.bird_transfers);
   const vaccinations = toVaccinations(data.vaccination_events);
+  const animals = toAnimals(data.animals);
+  const animalEvents = toAnimalEvents(data.animal_events);
 
   const today = toDateOnly(new Date());
 
@@ -69,7 +77,7 @@ export function PoultryPage() {
   return (
     <AppLayout
       title="Livestock"
-      subtitle="Poultry, goats and cattle: batches, deaths, transfers and vaccinations"
+      subtitle="Poultry, goats, sheep and cattle: batches, deaths, transfers and vaccinations"
       actions={
         canSetup && (
           <Button variant="ghost" onClick={() => setShowForm((open) => !open)}>
@@ -154,10 +162,13 @@ export function PoultryPage() {
           ) : (
             <ul className="list">
               {batches.map((batch) => {
-                const balance = balanceFor(batch, mortality, sales, transfers);
+                const balance = balanceFor(batch, mortality, sales, transfers, births);
                 const house = houses.find((item) => item.id === batch.houseId);
                 const day = batchDay(batch.arrivalDate, today);
                 const sellable = canSellOn(batch.arrivalDate, today, batch.species);
+                const tagged = isTrackedSpecies(batch.species)
+                  ? animalsAtBatch(batch.id, animals, animalEvents).length
+                  : 0;
                 return (
                   <li className="list-item" key={batch.id}>
                     <div>
@@ -171,7 +182,8 @@ export function PoultryPage() {
                       </div>
                       <div className="list-sub">
                         {house?.name ?? 'Unknown house'} · {balance.live}{' '}
-                        {animalWord(batch.species, balance.live)} ·{' '}
+                        {animalWord(batch.species, balance.live)}
+                        {tagged > 0 && ` · ${tagged} tagged`} ·{' '}
                         {sellable
                           ? 'ready to sell'
                           : `selling opens ${formatDate(saleOpensOn(batch.arrivalDate, batch.species))}`}
