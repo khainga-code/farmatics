@@ -1,5 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { Link, NavLink } from 'react-router-dom';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Link, NavLink, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth.js';
 import { initialsOf } from '../labels.js';
 import { visibleNav } from '../nav.js';
@@ -9,8 +9,8 @@ import { NavIcon } from './icons.js';
 /**
  * The shell every signed-in screen shares: where you are, which modules you
  * can open, whether this phone still owes the server any work, and the way
- * back to the account screen. On a phone the modules sit in a thumb-reachable
- * tab bar; on a wide screen they stay as tabs under the heading.
+ * back to the account screen. Every permitted module lives behind one header
+ * menu, on phones and wide screens alike.
  */
 
 export function AppLayout({
@@ -26,6 +26,10 @@ export function AppLayout({
 }) {
   const { user, farm, online, permissions } = useAuth();
   const [pending, setPending] = useState(0);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const location = useLocation();
 
   useEffect(() => {
     const read = () => {
@@ -34,6 +38,29 @@ export function AppLayout({
     read();
     return syncClient.subscribe(read);
   }, []);
+
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    menuRef.current?.querySelector<HTMLAnchorElement>('.menu-item')?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setMenuOpen(false);
+      toggleRef.current?.focus();
+    };
+    const onPointerDown = (event: PointerEvent) => {
+      if (!menuRef.current?.contains(event.target as Node)) setMenuOpen(false);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('pointerdown', onPointerDown);
+    };
+  }, [menuOpen]);
 
   // One sync loop for the whole signed-in app, not one per screen.
   useEffect(() => {
@@ -71,6 +98,43 @@ export function AppLayout({
           <p className="app-sub">{subtitle ?? (user ? `${user.name} · ${user.phone}` : '')}</p>
         </div>
         <div className="header-actions">
+          <div className="menu" ref={menuRef}>
+            <button
+              ref={toggleRef}
+              type="button"
+              className="menu-toggle"
+              aria-expanded={menuOpen}
+              aria-controls="modules-menu"
+              aria-label="Modules"
+              onClick={() => setMenuOpen((open) => !open)}
+            >
+              <NavIcon name="menu" />
+              <span className="menu-toggle-label">Modules</span>
+            </button>
+            {menuOpen && (
+              <nav className="menu-panel" id="modules-menu" aria-label="Modules">
+                <ul className="menu-list">
+                  {modules.map((item) => (
+                    <li key={item.to}>
+                      <NavLink
+                        to={item.to}
+                        end={item.end}
+                        className={({ isActive }) =>
+                          isActive ? 'menu-item menu-item--active' : 'menu-item'
+                        }
+                        onClick={() => setMenuOpen(false)}
+                      >
+                        <span className="menu-item-icon">
+                          <NavIcon name={item.icon} />
+                        </span>
+                        <span>{item.label}</span>
+                      </NavLink>
+                    </li>
+                  ))}
+                </ul>
+              </nav>
+            )}
+          </div>
           <Link
             to="/account"
             className={`sync-pill sync-pill--${syncState}`}
@@ -91,40 +155,9 @@ export function AppLayout({
         </div>
       </header>
 
-      <nav className="nav" aria-label="Modules">
-        {modules.map((item) => (
-          <NavLink
-            key={item.to}
-            to={item.to}
-            end={item.end}
-            className={({ isActive }) => (isActive ? 'nav-link nav-link--active' : 'nav-link')}
-          >
-            {item.label}
-          </NavLink>
-        ))}
-      </nav>
-
       {actions && <div className="page-actions">{actions}</div>}
 
       <main className="app-main">{children}</main>
-
-      <nav className="tabbar" aria-label="Modules">
-        {modules.map((item) => (
-          <NavLink
-            key={item.to}
-            to={item.to}
-            end={item.end}
-            className={({ isActive }) =>
-              isActive ? 'tabbar-link tabbar-link--active' : 'tabbar-link'
-            }
-          >
-            <span className="tabbar-icon">
-              <NavIcon name={item.icon} />
-            </span>
-            <span className="tabbar-label">{item.label}</span>
-          </NavLink>
-        ))}
-      </nav>
     </div>
   );
 }

@@ -5,9 +5,24 @@ import type { ReactNode } from 'react';
  * every link carries its own text label.
  */
 
-export type IconName = 'home' | 'poultry' | 'health' | 'store' | 'sales' | 'finance' | 'reports';
+export type IconName =
+  | 'home'
+  | 'poultry'
+  | 'health'
+  | 'store'
+  | 'sales'
+  | 'finance'
+  | 'reports'
+  | 'menu';
 
 const GLYPHS: Record<IconName, ReactNode> = {
+  menu: (
+    <>
+      <path d="M4 7h16" />
+      <path d="M4 12h16" />
+      <path d="M4 17h16" />
+    </>
+  ),
   home: (
     <>
       <path d="M4 10.7 12 4l8 6.7" />

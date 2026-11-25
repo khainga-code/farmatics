@@ -4,8 +4,9 @@ import { subscribeToToasts, type ToastMessage } from '../toast.js';
 const VISIBLE_MS = 3500;
 
 /**
- * Shows the latest save confirmation above the tab bar. One at a time is
- * enough: the newest message replaces the old one, and a tap dismisses it.
+ * Shows the latest save confirmation near the bottom of the screen. One at a
+ * time is enough: the newest message replaces the old one, and a tap
+ * dismisses it.
  */
 export function ToastHost() {
   const [toast, setToast] = useState<ToastMessage | null>(null);
