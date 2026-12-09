@@ -202,6 +202,61 @@ describe('salesperson allocation', () => {
     });
   });
 
+  it('records a salesperson by name and phone without an account', async () => {
+    const owner = await registerFarm();
+    const { batchId } = await setupBatch(owner);
+
+    const id = randomUUID();
+    const response = await push(owner, [
+      {
+        table: 'sales_allocations',
+        id,
+        data: {
+          batchId,
+          salespersonName: 'Jane Doe',
+          salespersonPhone: '0712 345 678',
+          count: 30,
+          recordedAt: new Date().toISOString(),
+        },
+      },
+    ]);
+    expect(response.results[0]?.status).toBe('accepted');
+
+    const changes = await pull(owner);
+    const allocation = changes.find(
+      (change) => change.table === 'sales_allocations' && change.id === id,
+    );
+    expect(allocation?.data).toMatchObject({
+      batchId,
+      salespersonId: null,
+      salespersonName: 'Jane Doe',
+      salespersonPhone: '+254712345678',
+      count: 30,
+    });
+  });
+
+  it('refuses a salesperson name without a phone', async () => {
+    const owner = await registerFarm();
+    const { batchId } = await setupBatch(owner);
+
+    const response = await push(owner, [
+      {
+        table: 'sales_allocations',
+        id: randomUUID(),
+        data: {
+          batchId,
+          salespersonName: 'Jane Doe',
+          count: 5,
+          recordedAt: new Date().toISOString(),
+        },
+      },
+    ]);
+    expect(response.results[0]).toMatchObject({
+      status: 'rejected',
+      reason: 'invalid_record',
+    });
+  });
+
   it('refuses an allocation from a salesperson and to a non-salesperson', async () => {
     const owner = await registerFarm();
     const salesperson = await createEmployee(owner, 'salesperson');

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { SPECIES_LABELS } from '@farmatics/shared';
+import { SPECIES_LABELS, formatPhone } from '@farmatics/shared';
 import { api } from '../api.js';
 import { useAuth } from '../auth.js';
 import { AppLayout } from '../components/AppLayout.js';
@@ -172,6 +172,7 @@ export function ReportsPage() {
   function downloadSalespeople() {
     const columns: Array<CsvColumn<SalespersonReportRow>> = [
       { header: 'Salesperson', value: (row) => row.name },
+      { header: 'Phone', value: (row) => (row.phone ? formatPhone(row.phone) : '') },
       { header: 'Handovers', value: (row) => row.handovers },
       { header: 'Animals allocated', value: (row) => row.allocated },
       { header: 'Sold', value: (row) => row.sold },
@@ -542,6 +543,9 @@ export function ReportsPage() {
                         <tr key={row.salespersonId}>
                           <td>
                             <div className="report-cell-title">{row.name}</div>
+                            {row.phone && (
+                              <div className="list-sub">{formatPhone(row.phone)}</div>
+                            )}
                             {row.unpricedSales > 0 && (
                               <div className="list-sub">
                                 {row.unpricedSales} unpriced sale

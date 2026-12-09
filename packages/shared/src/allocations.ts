@@ -2,8 +2,10 @@
  * Salesperson allocation.
  *
  * A salesperson sells only from birds the farm has given them. An allocation
- * records that hand-over; sales and returns are events against it. Like every
- * other count in this system, the balance is derived:
+ * records that hand-over; sales and returns are events against it. The
+ * salesperson may be named only by phone, since they do not sign in; the stock
+ * keeper records the sale. Like every other count in this system, the balance
+ * is derived:
  *
  *   remaining = allocated - sold - returned
  *
@@ -13,6 +15,7 @@
  */
 
 import { z } from 'zod';
+import { normalizePhone } from './phone.js';
 import { isoTimestampSchema } from './poultry.js';
 
 export interface AllocationBalance {
@@ -52,15 +55,52 @@ const uuid = z.string().uuid('That is not a valid id.');
 const trimmed = (min: number, max: number, message: string) =>
   z.string().trim().min(min, message).max(max, message);
 
-export const allocationInputSchema = z.object({
-  batchId: uuid,
-  /** The salesperson receiving the birds. */
-  salespersonId: uuid,
-  count: z.number().int().min(1, 'Allocate at least one bird.').max(1_000_000),
-  note: trimmed(0, 200, 'Keep the note under 200 characters.').optional(),
-  recordedAt: isoTimestampSchema,
-  clientTime: isoTimestampSchema.optional(),
-});
+const salespersonPhoneSchema = z
+  .string()
+  .trim()
+  .transform((value, ctx) => {
+    const normalized = normalizePhone(value);
+    if (!normalized) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Enter a Kenyan mobile number, for example 0712 345 678.',
+      });
+      return z.NEVER;
+    }
+    return normalized;
+  });
+
+export const allocationInputSchema = z
+  .object({
+    batchId: uuid,
+    /**
+     * An account-backed salesperson, if the farm ever creates one. Salespeople
+     * named only by phone leave this empty.
+     */
+    salespersonId: uuid.optional(),
+    /**
+     * The person receiving the birds. They never sign in; the farm records
+     * their name and phone for the handover report. Omit both to keep the
+     * birds as farm stock.
+     */
+    salespersonName: trimmed(2, 120, 'Enter the salesperson’s name.').optional(),
+    salespersonPhone: salespersonPhoneSchema.optional(),
+    count: z.number().int().min(1, 'Allocate at least one bird.').max(1_000_000),
+    note: trimmed(0, 200, 'Keep the note under 200 characters.').optional(),
+    recordedAt: isoTimestampSchema,
+    clientTime: isoTimestampSchema.optional(),
+  })
+  .superRefine((value, ctx) => {
+    const hasName = value.salespersonName !== undefined;
+    const hasPhone = value.salespersonPhone !== undefined;
+    if (hasName === hasPhone) return;
+    ctx.addIssue({
+      code: 'custom',
+      path: hasName ? ['salespersonPhone'] : ['salespersonName'],
+      message:
+        'Add both the salesperson’s name and phone number, or leave both blank for farm stock.',
+    });
+  });
 
 export const birdReturnInputSchema = z.object({
   allocationId: uuid,

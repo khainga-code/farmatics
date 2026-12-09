@@ -169,7 +169,12 @@ export interface BirdSale extends EventBase {
 
 export interface SalesAllocation extends EventBase {
   batchId: string;
+  /** Empty when the farm keeps the birds and sells them directly. */
   salespersonId: string;
+  /** The salesperson's name when recorded without an account. */
+  salespersonName: string | null;
+  /** The salesperson's phone in E.164, recorded with the name. */
+  salespersonPhone: string | null;
   count: number;
   note: string | null;
 }
@@ -324,6 +329,8 @@ export function toAllocations(records: LocalRecord[]): SalesAllocation[] {
     id: record.id,
     batchId: text(record.data['batchId']),
     salespersonId: text(record.data['salespersonId']),
+    salespersonName: maybeText(record.data['salespersonName']),
+    salespersonPhone: maybeText(record.data['salespersonPhone']),
     count: count(record.data['count']),
     note: maybeText(record.data['note']),
     recordedAt: text(record.data['recordedAt']),

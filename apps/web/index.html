@@ -8,9 +8,79 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <title>Farmatics</title>
+    <style>
+      /*
+       * First-paint splash. It lives inside #root, so React replaces it the
+       * moment the app mounts; nothing has to remove it. Kept inline (and
+       * tiny) so a slow network shows the farm's colours instead of a blank
+       * white page while the bundle downloads.
+       */
+      html,
+      body {
+        margin: 0;
+        background: #f4f7f2;
+      }
+      #root {
+        min-height: 100vh;
+      }
+      .boot-splash {
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        color: #2f4a37;
+      }
+      .boot-splash img {
+        width: 56px;
+        height: 56px;
+      }
+      .boot-splash strong {
+        font-size: 15px;
+        font-weight: 600;
+        letter-spacing: 0.14em;
+      }
+      .boot-splash .boot-bar {
+        width: 120px;
+        height: 3px;
+        border-radius: 3px;
+        background: #dce5da;
+        overflow: hidden;
+      }
+      .boot-splash .boot-bar::after {
+        content: '';
+        display: block;
+        width: 40%;
+        height: 100%;
+        border-radius: 3px;
+        background: #2f4a37;
+        animation: boot-slide 1s ease-in-out infinite;
+      }
+      @keyframes boot-slide {
+        0% {
+          transform: translateX(-100%);
+        }
+        100% {
+          transform: translateX(350%);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .boot-splash .boot-bar::after {
+          animation: none;
+        }
+      }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="boot-splash" role="status" aria-label="Loading Dayo Farm">
+        <img src="/dayo-emblem.svg" alt="" />
+        <strong>DAYO FARM</strong>
+        <div class="boot-bar"></div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

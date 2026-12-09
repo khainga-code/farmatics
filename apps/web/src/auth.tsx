@@ -58,6 +58,28 @@ const emptyState: AuthState = {
   notice: null,
 };
 
+/**
+ * Temporary demo mode. A build made with VITE_DEMO_AUTO_LOGIN=1 and the demo
+ * credentials signs an unauthenticated visitor in automatically, so a shared
+ * link needs no login details. A normal build leaves these unset and the
+ * sign-in screen works exactly as before. Remove the query/build flags to
+ * switch it off again.
+ */
+const demoCredentials: readonly [string, string] | null =
+  import.meta.env['VITE_DEMO_AUTO_LOGIN'] === '1' &&
+  import.meta.env['VITE_DEMO_PHONE'] &&
+  import.meta.env['VITE_DEMO_PASSWORD']
+    ? [import.meta.env['VITE_DEMO_PHONE'], import.meta.env['VITE_DEMO_PASSWORD']]
+    : null;
+
+/** Demo builds for staff: sign in with a username and PIN instead of phone + password. */
+const demoStaffCredentials: readonly [string, string] | null =
+  import.meta.env['VITE_DEMO_AUTO_LOGIN'] === '1' &&
+  import.meta.env['VITE_DEMO_USERNAME'] &&
+  import.meta.env['VITE_DEMO_PIN']
+    ? [import.meta.env['VITE_DEMO_USERNAME'], import.meta.env['VITE_DEMO_PIN']]
+    : null;
+
 function unlockMessage(reason: string): string {
   switch (reason) {
     case 'no-pin':
@@ -78,11 +100,64 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     online: typeof navigator === 'undefined' ? true : navigator.onLine,
   });
 
+  const applyProfile = useCallback(async (profile: AuthProfile) => {
+    // Compare against the session the phone was using, then rebuild its copy
+    // if the rights or the person changed. Queued work is pushed first.
+    await rebuildLocalCopyIfChanged(profile);
+
+    setState({
+      user: profile.user,
+      farm: profile.farm,
+      permissions: profile.permissions,
+      loading: false,
+      locked: false,
+      online: navigator.onLine,
+      notice: null,
+    });
+
+    // The sign-in screens await this, so a PIN saved straight afterwards finds
+    // the session row already in place.
+    const deviceId = api.currentDeviceId();
+    if (deviceId) {
+      try {
+        await saveSession(syncDb, {
+          user: profile.user,
+          farm: profile.farm,
+          permissions: profile.permissions,
+          deviceId,
+        });
+        await touchSession(syncDb);
+      } catch {
+        // A local write failure must not block an otherwise good sign-in.
+      }
+    }
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
 
+    /** Demo builds: silently sign in so the shared link skips the login form. */
+    const demoSignIn = async (): Promise<boolean> => {
+      if (!demoStaffCredentials && !demoCredentials) return false;
+      try {
+        if (demoStaffCredentials) {
+          await api.staffLogin(demoStaffCredentials[0], demoStaffCredentials[1]);
+        } else if (demoCredentials) {
+          await api.login(demoCredentials[0], demoCredentials[1]);
+        } else {
+          return false;
+        }
+        const profile = await api.profile();
+        if (!cancelled) await applyProfile(profile);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+
     const restore = async () => {
       if (!hasStoredSession()) {
+        if (await demoSignIn()) return;
         if (!cancelled) setState((current) => ({ ...current, loading: false }));
         return;
       }
@@ -94,6 +169,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!profile) {
           // The refresh token was refused. Do not trust the stale local copy.
           await clearSession(syncDb);
+          if (await demoSignIn()) return;
           if (!cancelled) {
             setState({
               ...emptyState,
@@ -156,7 +232,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [applyProfile]);
 
   useEffect(() => {
     const handleOnline = () => setState((current) => ({ ...current, online: true }));
@@ -168,39 +244,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     };
-  }, []);
-
-  const applyProfile = useCallback(async (profile: AuthProfile) => {
-    // Compare against the session the phone was using, then rebuild its copy
-    // if the rights or the person changed. Queued work is pushed first.
-    await rebuildLocalCopyIfChanged(profile);
-
-    setState({
-      user: profile.user,
-      farm: profile.farm,
-      permissions: profile.permissions,
-      loading: false,
-      locked: false,
-      online: navigator.onLine,
-      notice: null,
-    });
-
-    // The sign-in screens await this, so a PIN saved straight afterwards finds
-    // the session row already in place.
-    const deviceId = api.currentDeviceId();
-    if (deviceId) {
-      try {
-        await saveSession(syncDb, {
-          user: profile.user,
-          farm: profile.farm,
-          permissions: profile.permissions,
-          deviceId,
-        });
-        await touchSession(syncDb);
-      } catch {
-        // A local write failure must not block an otherwise good sign-in.
-      }
-    }
   }, []);
 
   const refresh = useCallback(async () => {

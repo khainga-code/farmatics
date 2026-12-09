@@ -158,6 +158,8 @@ export interface FinanceReport {
 export interface SalespersonReportRow {
   salespersonId: string;
   name: string;
+  /** The salesperson's phone when they were recorded without an account. */
+  phone: string | null;
   handovers: number;
   allocated: number;
   sold: number;
@@ -498,22 +500,45 @@ export function buildFarmReport(
   const periodAllocations = input.allocations.filter((allocation) =>
     isInPeriod(allocation.recordedAt, period),
   );
-  const people = new Set<string>();
-  for (const allocation of periodAllocations) people.add(allocation.salespersonId);
-  for (const sale of periodSales) {
-    const allocation = sale.allocationId ? allocationById.get(sale.allocationId) : undefined;
-    if (allocation) people.add(allocation.salespersonId);
-  }
 
   const teamNames = new Map(input.team.map((member) => [member.id, member.name]));
-  const salespeople: SalespersonReportRow[] = [...people]
-    .map((salespersonId) => {
-      const mine = input.allocations.filter(
-        (allocation) => allocation.salespersonId === salespersonId,
-      );
+  // People are grouped by account when one exists, otherwise by the name and
+  // phone recorded on the handover. Farm stock is always one group.
+  const personKey = (allocation: SalesAllocation): string => {
+    if (allocation.salespersonId) return `user:${allocation.salespersonId}`;
+    if (allocation.salespersonName) {
+      return `person:${allocation.salespersonName}|${allocation.salespersonPhone ?? ''}`;
+    }
+    return 'farm';
+  };
+  const personLabel = (allocation: SalesAllocation): string => {
+    if (allocation.salespersonId) {
+      return teamNames.get(allocation.salespersonId) ?? 'Salesperson';
+    }
+    return allocation.salespersonName ?? 'Farm stock';
+  };
+
+  const people = new Map<string, { name: string; phone: string | null }>();
+  const remember = (allocation: SalesAllocation) => {
+    const key = personKey(allocation);
+    if (people.has(key)) return;
+    people.set(key, {
+      name: personLabel(allocation),
+      phone: allocation.salespersonPhone,
+    });
+  };
+  for (const allocation of periodAllocations) remember(allocation);
+  for (const sale of periodSales) {
+    const allocation = sale.allocationId ? allocationById.get(sale.allocationId) : undefined;
+    if (allocation) remember(allocation);
+  }
+
+  const salespeople: SalespersonReportRow[] = [...people.entries()]
+    .map(([personId, person]) => {
+      const mine = input.allocations.filter((allocation) => personKey(allocation) === personId);
       const myIds = new Set(mine.map((allocation) => allocation.id));
       const handovers = periodAllocations.filter(
-        (allocation) => allocation.salespersonId === salespersonId,
+        (allocation) => personKey(allocation) === personId,
       );
       const mySales = periodSales.filter(
         (sale) => sale.allocationId !== null && myIds.has(sale.allocationId),
@@ -531,8 +556,9 @@ export function buildFarmReport(
       );
 
       return {
-        salespersonId,
-        name: teamNames.get(salespersonId) ?? 'Salesperson',
+        salespersonId: personId,
+        name: person.name,
+        phone: person.phone,
         handovers: handovers.length,
         allocated: handovers.reduce((total, allocation) => total + allocation.count, 0),
         sold,

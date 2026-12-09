@@ -100,11 +100,11 @@ try {
       // and the batch margin is not just revenue minus expenses.
       await tx.query(
         `insert into stock_movements
-           (id, farm_id, stock_item_id, kind, quantity_kg, unit_cost_kes_per_kg, note, recorded_at, recorded_by)
+           (id, farm_id, stock_item_id, kind, quantity_kg, unit_cost_kes_per_kg, batch_id, note, recorded_at, recorded_by)
          values
-           ($1, $2, $3, 'receipt', 750, 62.5, 'Opening delivery', now() - interval '20 days', $4),
-           ($5, $2, $3, 'issue', 120.5, null, 'First two weeks', now() - interval '6 days', $4)`,
-        [randomUUID(), farmId, feedId, ownerId, randomUUID()],
+           ($1, $2, $3, 'receipt', 750, 62.5, null, 'Opening delivery', now() - interval '20 days', $4),
+           ($5, $2, $3, 'issue', 120.5, null, $6, 'First two weeks', now() - interval '6 days', $4)`,
+        [randomUUID(), farmId, feedId, ownerId, randomUUID(), batchId],
       );
       await tx.query(
         `insert into mortality_events

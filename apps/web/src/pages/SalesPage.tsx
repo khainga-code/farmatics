@@ -1,13 +1,12 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import {
   allocationInputSchema,
   birdReturnInputSchema,
+  formatPhone,
   saleInputSchema,
   stockMovementInputSchema,
-  type UserDto,
 } from '@farmatics/shared';
 import type { NewRecord } from '@farmatics/sync';
-import { api, ApiError } from '../api.js';
 import { useAuth } from '../auth.js';
 import { AppLayout } from '../components/AppLayout.js';
 import { Alert, Badge, Button, Field } from '../components/ui.js';
@@ -24,7 +23,6 @@ import {
   type SalesAllocation,
 } from '../local.js';
 import { saveAndConfirm } from '../save.js';
-import { cacheTeam, cachedTeam } from '../team.js';
 import { notify } from '../toast.js';
 import { formatKes } from './FinancePage.js';
 import { formatDate } from './PoultryPage.js';
@@ -32,10 +30,11 @@ import { formatDate } from './PoultryPage.js';
 /**
  * Salesperson allocation.
  *
- * The owner or farm manager gives animals to a salesperson; the salesperson sells
- * from that allocation and hands unsold animals back. All three are ordinary
- * queued writes, so the screen works in a shed with no signal. The balance is
- * derived from the events the phone already holds.
+ * The owner or stock keeper gives animals to a salesperson recorded by name and
+ * phone (no account needed); the stock keeper records sales from that
+ * allocation and hands unsold animals back. All three are ordinary queued
+ * writes, so the screen works in a shed with no signal. The balance is derived
+ * from the events the phone already holds.
  */
 
 type Action = 'allocate' | 'sell' | 'return' | null;
@@ -47,8 +46,6 @@ export function SalesPage() {
   const [action, setAction] = useState<Action>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [team, setTeam] = useState<UserDto[]>(cachedTeam);
-  const [teamError, setTeamError] = useState<string | null>(null);
 
   const canAllocate = can('allocate_stock');
   const canSell = can('record_sale');
@@ -70,35 +67,6 @@ export function SalesPage() {
     : allocations;
   const open = visible.filter(
     (allocation) => allocationBalanceFor(allocation, sales, returns).remaining > 0,
-  );
-
-  useEffect(() => {
-    if (!canAllocate || !online) return;
-    let cancelled = false;
-
-    void api
-      .listEmployees()
-      .then((employees) => {
-        if (cancelled) return;
-        setTeam(employees);
-        setTeamError(null);
-        cacheTeam(employees);
-      })
-      .catch((caught) => {
-        if (!cancelled) {
-          setTeamError(
-            caught instanceof ApiError ? caught.message : 'Could not load the team.',
-          );
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [canAllocate, online]);
-
-  const salespeople = team.filter(
-    (employee) => employee.role === 'salesperson' && employee.status === 'active',
   );
 
   function start(next: Exclude<Action, null>) {
@@ -136,7 +104,7 @@ export function SalesPage() {
   );
 
   return (
-    <AppLayout title="Sales" subtitle="Animals with salespeople, and what is left to sell">
+    <AppLayout title="Sales" subtitle="Animals handed out, and what is left to sell">
       {error && <Alert tone="error">{error}</Alert>}
 
       <section className="card">
@@ -171,7 +139,7 @@ export function SalesPage() {
             <p className="muted">
               {isSalesperson
                 ? 'No animals have been allocated to you yet. Your farm manager will hand them over here.'
-                : 'No allocations yet. Give a salesperson animals from a batch so they can sell.'}
+                : 'No allocations yet. Record who took the animals, or keep them as farm stock to sell yourself.'}
             </p>
           ) : (
             <ul className="list">
@@ -183,10 +151,7 @@ export function SalesPage() {
                     batches.find((batch) => batch.id === allocation.batchId)?.code ?? 'Batch'
                   }
                   salespersonName={
-                    isSalesperson
-                      ? (user?.name ?? 'You')
-                      : (team.find((employee) => employee.id === allocation.salespersonId)?.name ??
-                        'Salesperson')
+                    isSalesperson ? (user?.name ?? 'You') : allocationPersonLabel(allocation)
                   }
                   balance={allocationBalanceFor(allocation, sales, returns)}
                   feedKg={feedAllocatedFor(allocation.id, movements)}
@@ -201,21 +166,12 @@ export function SalesPage() {
               animals stay in the batch until they are sold or returned.
             </p>
           )}
-
-          {teamError && canAllocate && <Alert tone="warning">{teamError}</Alert>}
-          {canAllocate && salespeople.length === 0 && (
-            <p className="muted">
-              Add a salesperson to the team first, then their name appears here when this phone
-              has signal.
-            </p>
-          )}
         </div>
       </section>
 
       {action === 'allocate' && canAllocate && (
         <AllocateForm
           batches={batches}
-          salespeople={salespeople}
           stockItems={stockItems}
           canFeed={canFeed}
           busy={busy}
@@ -226,7 +182,12 @@ export function SalesPage() {
 
             const parsed = allocationInputSchema.safeParse({
               batchId: payload.batchId,
-              salespersonId: payload.salespersonId,
+              ...(payload.salespersonName
+                ? { salespersonName: payload.salespersonName }
+                : {}),
+              ...(payload.salespersonPhone
+                ? { salespersonPhone: payload.salespersonPhone }
+                : {}),
               count: payload.count,
               note: payload.note,
               recordedAt,
@@ -316,6 +277,15 @@ export function SalesPage() {
   );
 }
 
+function allocationPersonLabel(allocation: SalesAllocation): string {
+  if (allocation.salespersonName) {
+    return allocation.salespersonPhone
+      ? `${allocation.salespersonName} · ${formatPhone(allocation.salespersonPhone)}`
+      : allocation.salespersonName;
+  }
+  return allocation.salespersonId ? 'Salesperson' : 'Farm stock';
+}
+
 function AllocationRow({
   allocation,
   batchCode,
@@ -381,7 +351,6 @@ function FormCard({
 
 function AllocateForm({
   batches,
-  salespeople,
   stockItems,
   canFeed,
   busy,
@@ -389,13 +358,13 @@ function AllocateForm({
   onCancel,
 }: {
   batches: ReturnType<typeof toBatches>;
-  salespeople: UserDto[];
   stockItems: ReturnType<typeof toStockItems>;
   canFeed: boolean;
   busy: boolean;
   onSave: (payload: {
     batchId: string;
-    salespersonId: string;
+    salespersonName?: string;
+    salespersonPhone?: string;
     count: number;
     note?: string;
     stockItemId?: string;
@@ -404,7 +373,8 @@ function AllocateForm({
   onCancel: () => void;
 }) {
   const [batchId, setBatchId] = useState(batches[0]?.id ?? '');
-  const [salespersonId, setSalespersonId] = useState(salespeople[0]?.id ?? '');
+  const [salespersonName, setSalespersonName] = useState('');
+  const [salespersonPhone, setSalespersonPhone] = useState('');
   const [count, setCount] = useState('');
   const [stockItemId, setStockItemId] = useState('');
   const [feedKg, setFeedKg] = useState('');
@@ -416,7 +386,7 @@ function AllocateForm({
   return (
     <FormCard
       title="Allocate animals"
-      note="Allocating does not change the batch count. The animals stay in the batch until the salesperson records a sale. Feed you hand over leaves the store now. You can allocate while offline once this phone has seen the team list."
+      note="Record the person who took the animals by name and phone. They do not need an account; the sale is recorded against this handover later. Leave both blank to keep the animals as farm stock. Allocating does not change the batch count, and feed you hand over leaves the store now. You can allocate while offline."
       onCancel={onCancel}
     >
       <form
@@ -425,7 +395,8 @@ function AllocateForm({
           event.preventDefault();
           onSave({
             batchId,
-            salespersonId,
+            salespersonName: salespersonName.trim() || undefined,
+            salespersonPhone: salespersonPhone.trim() || undefined,
             count: Number(count),
             note: note.trim() || undefined,
             stockItemId: feedWeight !== undefined ? stockItemId : undefined,
@@ -451,23 +422,20 @@ function AllocateForm({
             ))}
           </select>
         </div>
-        <div className="field">
-          <label className="field-label" htmlFor="allocation-person">
-            Salesperson
-          </label>
-          <select
-            id="allocation-person"
-            className="input"
-            value={salespersonId}
-            onChange={(event) => setSalespersonId(event.target.value)}
-          >
-            {salespeople.map((person) => (
-              <option key={person.id} value={person.id}>
-                {person.name}
-              </option>
-            ))}
-          </select>
-        </div>
+        <Field
+          label="Salesperson name (optional)"
+          value={salespersonName}
+          onChange={(event) => setSalespersonName(event.target.value)}
+          placeholder="Leave blank for farm stock"
+        />
+        <Field
+          label="Salesperson phone (optional)"
+          type="tel"
+          inputMode="tel"
+          value={salespersonPhone}
+          onChange={(event) => setSalespersonPhone(event.target.value)}
+          placeholder="0712 345 678"
+        />
         <Field
           label="Animals"
           type="number"
@@ -518,16 +486,11 @@ function AllocateForm({
         <Button
           type="submit"
           loading={busy}
-          disabled={!batchId || !salespersonId || salespeople.length === 0 || feedIncomplete}
+          disabled={!batchId || feedIncomplete}
         >
           Allocate
         </Button>
       </form>
-      {salespeople.length === 0 && (
-        <p className="muted">
-          No salespeople loaded. Connect to the internet once so this phone can cache the team.
-        </p>
-      )}
       {canFeed && stockItems.length === 0 && (
         <p className="muted">
           No feed is on this phone yet. Receive stock first if you want to send feed with the animals.
@@ -605,8 +568,8 @@ function SellForm({
           >
             {allocations.map((item) => (
               <option key={item.id} value={item.id}>
-                {batches.find((batchItem) => batchItem.id === item.batchId)?.code ?? 'Batch'} ·
-                allocated {item.count}
+                {batches.find((batchItem) => batchItem.id === item.batchId)?.code ?? 'Batch'} ·{' '}
+                {allocationPersonLabel(item)} · allocated {item.count}
               </option>
             ))}
           </select>
@@ -687,8 +650,9 @@ function ReturnForm({
           >
             {allocations.map((item) => (
               <option key={item.id} value={item.id}>
-                {batches.find((batchItem) => batchItem.id === item.batchId)?.code ?? 'Batch'} ·
-                allocated {item.count} · {formatDate(item.recordedAt.slice(0, 10))}
+                {batches.find((batchItem) => batchItem.id === item.batchId)?.code ?? 'Batch'} ·{' '}
+                {allocationPersonLabel(item)} · allocated {item.count} ·{' '}
+                {formatDate(item.recordedAt.slice(0, 10))}
               </option>
             ))}
           </select>

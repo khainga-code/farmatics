@@ -38,6 +38,22 @@ export default defineConfig(({ mode }) => {
     plugins: [react(), serviceWorker()],
     server: {
       port: 5173,
+      // Quick tunnels (cloudflared, etc.) send a non-local Host header.
+      allowedHosts: ['.trycloudflare.com'],
+      proxy: {
+        '/api': {
+          target: 'http://localhost:4000',
+          changeOrigin: true,
+        },
+      },
+    },
+    // `vite preview` serves the built bundle on the same port, so a shared
+    // link keeps working while loading one small hashed file instead of the
+    // dev server's whole module graph.
+    preview: {
+      port: 5173,
+      strictPort: true,
+      allowedHosts: ['.trycloudflare.com'],
       proxy: {
         '/api': {
           target: 'http://localhost:4000',

@@ -1017,16 +1017,21 @@ const allocationEntity: SyncEntity = {
     const input = data as AllocationInput;
     const batch = await requireBatch(tx, ctx.farmId, input.batchId);
 
-    const person = await tx.one<{ id: string; role: string }>(
-      `select id, role from users
-        where id = $1 and farm_id = $2 and deleted_at is null and status = 'active'`,
-      [input.salespersonId, ctx.farmId],
-    );
-    if (!person || person.role !== 'salesperson') {
-      throw new SyncValidationError(
-        'unknown_salesperson',
-        'Choose an active salesperson on this farm.',
+    // A salesperson may be recorded by name and phone and never signs in.
+    // If an account-backed salesperson is named instead, they must be active
+    // on this farm.
+    if (input.salespersonId) {
+      const person = await tx.one<{ id: string; role: string }>(
+        `select id, role from users
+          where id = $1 and farm_id = $2 and deleted_at is null and status = 'active'`,
+        [input.salespersonId, ctx.farmId],
       );
+      if (!person || person.role !== 'salesperson') {
+        throw new SyncValidationError(
+          'unknown_salesperson',
+          'Choose an active salesperson on this farm.',
+        );
+      }
     }
 
     // Never promise more birds than the batch has alive. Allocating does not
@@ -1044,7 +1049,9 @@ const allocationEntity: SyncEntity = {
       id,
       farm_id: ctx.farmId,
       batch_id: input.batchId,
-      salesperson_id: input.salespersonId,
+      salesperson_id: input.salespersonId ?? null,
+      salesperson_name: input.salespersonName ?? null,
+      salesperson_phone: input.salespersonPhone ?? null,
       count: input.count,
       note: input.note ?? null,
       ...eventColumns(ctx, input),
@@ -1061,6 +1068,8 @@ const allocationEntity: SyncEntity = {
       data: {
         batchId: row['batch_id'],
         salespersonId: row['salesperson_id'],
+        salespersonName: row['salesperson_name'],
+        salespersonPhone: row['salesperson_phone'],
         count: num(row['count']),
         note: row['note'],
         recordedAt: asIso(row['recorded_at']),
