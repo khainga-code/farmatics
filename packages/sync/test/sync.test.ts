@@ -312,6 +312,63 @@ describe('local writes and push', () => {
     expect(result.pending).toBe(1);
     expect(result.error).toBe('network down');
   });
+
+  it('flushes a save made while a sync is already running', async () => {
+    const db = newDb();
+    const first = randomUUID();
+    const second = randomUUID();
+    const pushed: string[] = [];
+
+    let releasePull!: () => void;
+    let markPullStarted!: () => void;
+    const pullStarted = new Promise<void>((resolve) => {
+      markPullStarted = resolve;
+    });
+    const holdPull = new Promise<void>((resolve) => {
+      releasePull = resolve;
+    });
+
+    const client = createSyncClient({
+      db,
+      transport: transport({
+        push: async (records) => {
+          pushed.push(...records.map((record) => record.id));
+          return {
+            results: records.map((record) => ({
+              table: record.table,
+              id: record.id,
+              status: 'accepted' as const,
+              changeSeq: String(pushed.length),
+            })),
+            serverTime: new Date().toISOString(),
+          };
+        },
+        pull: async () => {
+          markPullStarted();
+          await holdPull;
+          return {
+            changes: [],
+            cursor: '0',
+            hasMore: false,
+            serverTime: new Date().toISOString(),
+          };
+        },
+      }),
+    });
+
+    await client.saveRecord('probes', first, { label: 'first', value: 1 });
+    const loopRun = client.sync();
+    // The loop's run has pushed the first record and is now waiting in pull.
+    await pullStarted;
+
+    await client.saveRecord('probes', second, { label: 'second', value: 2 });
+    const flushed = client.flush();
+    releasePull();
+    await Promise.all([loopRun, flushed]);
+
+    expect(pushed).toEqual([first, second]);
+    expect(await client.pendingCount()).toBe(0);
+  });
 });
 
 describe('pull', () => {

@@ -92,6 +92,15 @@ export interface SyncClient {
   /** Push then pull, turning failures into a result the UI can render. */
   sync(): Promise<SyncRunResult>;
   /**
+   * Push work that was saved while a sync was already in flight.
+   *
+   * The loop's current run read the outbox before the new record existed, so
+   * joining it would leave the record waiting for the next timer tick. This
+   * waits for that run to finish, then starts one more so a save made online
+   * reaches the server immediately.
+   */
+  flush(): Promise<SyncRunResult>;
+  /**
    * Fires after a local save, a push or a pull. Screens use it to re-read the
    * phone database instead of polling it.
    */
@@ -347,6 +356,17 @@ export function createSyncClient(options: SyncClientOptions): SyncClient {
     return running;
   }
 
+  /**
+   * The in-flight run may have read the outbox before this save happened.
+   * Wait for it, then run once more so the new record is pushed now rather
+   * than on the next loop tick.
+   */
+  async function flush(): Promise<SyncRunResult> {
+    const active = running;
+    if (active) await active.catch(() => undefined);
+    return sync();
+  }
+
   async function runSync(): Promise<SyncRunResult> {
     const at = now().toISOString();
     try {
@@ -409,6 +429,7 @@ export function createSyncClient(options: SyncClientOptions): SyncClient {
     push,
     pull,
     sync,
+    flush,
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
