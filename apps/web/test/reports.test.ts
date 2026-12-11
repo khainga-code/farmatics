@@ -405,8 +405,9 @@ describe('salespeople', () => {
     const report = buildFarmReport(input, MAY, { includeFinance: true });
     expect(report.salespeople).toEqual([
       {
-        salespersonId: 'u1',
+        salespersonId: 'user:u1',
         name: 'Amina',
+        phone: null,
         handovers: 1,
         allocated: 20,
         sold: 7,

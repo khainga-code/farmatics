@@ -322,8 +322,9 @@ describe('daily records', () => {
     const young = await setupBatch(owner, { arrivalDaysAgo: 10, code: 'B-YOUNG' });
     const ready = await setupBatch(owner, { arrivalDaysAgo: 22, code: 'B-READY' });
 
-    // Stock keepers record house work, not sales.
-    const notAllowed = await push(keeper, [
+    // Stock keepers record sales, including sales from a named salesperson's
+    // handover, so a sale from a ready batch is accepted.
+    const keeperSale = await push(keeper, [
       {
         table: 'bird_sales',
         id: randomUUID(),
@@ -334,7 +335,7 @@ describe('daily records', () => {
         },
       },
     ]);
-    expect(notAllowed.results[0]).toMatchObject({ status: 'rejected', reason: 'forbidden' });
+    expect(keeperSale.results[0]?.status).toBe('accepted');
 
     const early = await push(owner, [
       {

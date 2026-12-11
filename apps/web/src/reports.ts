@@ -524,7 +524,7 @@ export function buildFarmReport(
     if (people.has(key)) return;
     people.set(key, {
       name: personLabel(allocation),
-      phone: allocation.salespersonPhone,
+      phone: allocation.salespersonPhone ?? null,
     });
   };
   for (const allocation of periodAllocations) remember(allocation);
