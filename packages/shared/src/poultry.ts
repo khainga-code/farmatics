@@ -104,6 +104,30 @@ export function daysBetween(from: string, to: string): number {
   return Math.round((end - start) / DAY_MS);
 }
 
+/**
+ * Turn a business date into the timestamp recorded for an event.
+ *
+ * Farm records are often entered a day or two after the work was done. For
+ * today we keep the real clock time so events sort correctly; for an earlier
+ * day we pin the timestamp to noon UTC so it lands on the right business date
+ * without inventing a time of day. A missing or future date falls back to
+ * today, because the rest of the app derives day counts and reminders from
+ * when an event happened.
+ */
+export function recordedAtForDate(
+  dateOnly?: string | null,
+  now: Date = new Date(),
+): string {
+  const today = toDateOnly(now);
+  const chosen = dateOnly?.trim();
+  const valid =
+    chosen && /^\d{4}-\d{2}-\d{2}$/.test(chosen) && !Number.isNaN(Date.parse(`${chosen}T00:00:00.000Z`))
+      ? chosen
+      : today;
+  const day = valid > today ? today : valid;
+  return day === today ? now.toISOString() : `${day}T12:00:00.000Z`;
+}
+
 /** Day 1 is the arrival date. */
 export function batchDay(arrivalDate: string, onDate: string | Date = new Date()): number {
   return daysBetween(arrivalDate, toDateOnly(onDate)) + 1;

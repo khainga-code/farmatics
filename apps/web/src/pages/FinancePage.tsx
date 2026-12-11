@@ -6,12 +6,14 @@ import {
   EXPENSE_METHOD_LABELS,
   expenseInputSchema,
   expenseState,
+  recordedAtForDate,
   toDateOnly,
   type ExpenseCategory,
   type ExpenseMethod,
 } from '@farmatics/shared';
 import { useAuth } from '../auth.js';
 import { AppLayout } from '../components/AppLayout.js';
+import { EventDateField } from '../components/EventDateField.js';
 import { Alert, Badge, Button, Field } from '../components/ui.js';
 import {
   toBatches,
@@ -290,7 +292,7 @@ function ExpenseForm({
       method: form.method,
       batchId: form.batchId || undefined,
       note: form.note.trim() || undefined,
-      recordedAt: new Date(`${form.date}T12:00:00`).toISOString(),
+      recordedAt: recordedAtForDate(form.date),
     });
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message ?? 'Check the expense.');
@@ -413,11 +415,9 @@ function ExpenseForm({
               ))}
             </select>
           </div>
-          <Field
-            label="Date"
-            type="date"
+          <EventDateField
             value={form.date}
-            onChange={(event) => setForm((current) => ({ ...current, date: event.target.value }))}
+            onChange={(date) => setForm((current) => ({ ...current, date }))}
             required
           />
           <Field

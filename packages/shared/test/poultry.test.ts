@@ -10,6 +10,7 @@ import {
   feedPerKgSoldKg,
   latestWeight,
   maxWeightKg,
+  recordedAtForDate,
   reminderIsDue,
   roundKg,
   saleOpensOn,
@@ -40,6 +41,26 @@ describe('batch day counting', () => {
     expect(batchDay('2028-02-28', '2028-03-01')).toBe(3);
     expect(addDays('2026-01-31', 1)).toBe('2026-02-01');
     expect(daysBetween('2026-01-01', '2025-12-31')).toBe(-1);
+  });
+});
+
+describe('recorded-at timestamps for back-dating', () => {
+  const now = new Date('2026-05-10T08:30:00.000Z');
+
+  it('keeps the clock time when the date is today', () => {
+    expect(recordedAtForDate('2026-05-10', now)).toBe('2026-05-10T08:30:00.000Z');
+  });
+
+  it('pins an earlier day to noon UTC so it stays on that business date', () => {
+    expect(recordedAtForDate('2026-05-08', now)).toBe('2026-05-08T12:00:00.000Z');
+    expect(recordedAtForDate(' 2025-12-31 ', now)).toBe('2025-12-31T12:00:00.000Z');
+  });
+
+  it('falls back to today for a blank, invalid or future date', () => {
+    expect(recordedAtForDate(undefined, now)).toBe(now.toISOString());
+    expect(recordedAtForDate('', now)).toBe(now.toISOString());
+    expect(recordedAtForDate('not-a-date', now)).toBe(now.toISOString());
+    expect(recordedAtForDate('2026-05-11', now)).toBe(now.toISOString());
   });
 });
 

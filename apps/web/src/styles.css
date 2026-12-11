@@ -856,6 +856,12 @@ a.btn {
   padding: 14px;
 }
 
+/* The work date sits at the top of a card whose buttons open different forms. */
+.record-date {
+  max-width: 240px;
+  margin-bottom: 12px;
+}
+
 .card-head--flat {
   padding: 0 0 12px;
   border-bottom: none;

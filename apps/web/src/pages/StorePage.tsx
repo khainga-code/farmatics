@@ -1,10 +1,13 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import {
+  recordedAtForDate,
   stockItemInputSchema,
   stockMovementInputSchema,
+  toDateOnly,
 } from '@farmatics/shared';
 import { useAuth } from '../auth.js';
 import { AppLayout } from '../components/AppLayout.js';
+import { EventDateField } from '../components/EventDateField.js';
 import { Alert, Badge, Button, Field } from '../components/ui.js';
 import {
   averageCostFor,
@@ -159,14 +162,14 @@ export function StorePage() {
           busy={busy}
           allowCost
           onCancel={() => setAction(null)}
-          onSave={async (stockItemId, quantityKg, note, _batchId, unitCostKesPerKg) => {
+          onSave={async (stockItemId, quantityKg, note, _batchId, unitCostKesPerKg, date) => {
             const parsed = stockMovementInputSchema.safeParse({
               stockItemId,
               kind: 'receipt',
               quantityKg,
               unitCostKesPerKg,
               note: note || undefined,
-              recordedAt: new Date().toISOString(),
+              recordedAt: recordedAtForDate(date),
             });
             if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Check the weight.');
             setBusy(true);
@@ -185,14 +188,14 @@ export function StorePage() {
           items={items}
           busy={busy}
           onCancel={() => setAction(null)}
-          onSave={async (stockItemId, quantityKg, note, batchId) => {
+          onSave={async (stockItemId, quantityKg, note, batchId, _cost, date) => {
             const parsed = stockMovementInputSchema.safeParse({
               stockItemId,
               kind: 'issue',
               quantityKg,
               batchId,
               note: note || undefined,
-              recordedAt: new Date().toISOString(),
+              recordedAt: recordedAtForDate(date),
             });
             if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Check the weight.');
             setBusy(true);
@@ -213,13 +216,13 @@ export function StorePage() {
           busy={busy}
           onCancel={() => setAction(null)}
           allowNegative
-          onSave={async (stockItemId, quantityKg, note) => {
+          onSave={async (stockItemId, quantityKg, note, _batchId, _cost, date) => {
             const parsed = stockMovementInputSchema.safeParse({
               stockItemId,
               kind: 'adjustment',
               quantityKg,
               note: note || undefined,
-              recordedAt: new Date().toISOString(),
+              recordedAt: recordedAtForDate(date),
             });
             if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Check the weight.');
             setBusy(true);
@@ -327,8 +330,9 @@ function MovementForm({
     stockItemId: string,
     quantityKg: number,
     note: string,
-    batchId?: string,
-    unitCostKesPerKg?: number,
+    batchId: string | undefined,
+    unitCostKesPerKg: number | undefined,
+    date: string,
   ) => void;
   onCancel: () => void;
   busy: boolean;
@@ -338,6 +342,7 @@ function MovementForm({
   const [note, setNote] = useState('');
   const [batchId, setBatchId] = useState(batches[0]?.id ?? '');
   const [cost, setCost] = useState('');
+  const [date, setDate] = useState(toDateOnly(new Date()));
 
   return (
     <FormCard title={title} onCancel={onCancel}>
@@ -351,6 +356,7 @@ function MovementForm({
             note.trim(),
             batchId || undefined,
             allowCost && cost.trim() ? Number(cost) : undefined,
+            date,
           );
         }}
         noValidate
@@ -415,6 +421,7 @@ function MovementForm({
           />
         )}
         <Field label="Note" value={note} onChange={(event) => setNote(event.target.value)} />
+        <EventDateField value={date} onChange={setDate} />
         <Button type="submit" loading={busy} disabled={!stockItemId}>
           Save
         </Button>

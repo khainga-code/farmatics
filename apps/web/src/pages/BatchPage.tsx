@@ -16,6 +16,7 @@ import {
   latestWeight,
   maxWeightKg,
   mortalityInputSchema,
+  recordedAtForDate,
   reminderIsDue,
   saleInputSchema,
   saleOpensOn,
@@ -32,6 +33,7 @@ import {
 } from '@farmatics/shared';
 import { useAuth } from '../auth.js';
 import { AppLayout } from '../components/AppLayout.js';
+import { EventDateField } from '../components/EventDateField.js';
 import { Alert, Badge, Button, Field } from '../components/ui.js';
 import {
   allocationBalanceFor,
@@ -91,6 +93,7 @@ export function BatchPage() {
   const [showAnimalForm, setShowAnimalForm] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [workDate, setWorkDate] = useState(toDateOnly(new Date()));
 
   const batches = toBatches(data.batches);
   const batch = batches.find((item) => item.id === batchId);
@@ -276,6 +279,7 @@ export function BatchPage() {
 
   function start(next: Exclude<Action, null>) {
     setError(null);
+    setWorkDate(toDateOnly(new Date()));
     setAction(next);
   }
 
@@ -552,6 +556,13 @@ export function BatchPage() {
           <h2 className="card-title">Record work</h2>
         </div>
         <div className="card-body">
+          <div className="record-date">
+            <EventDateField
+              value={workDate}
+              onChange={setWorkDate}
+              hint="Applies to any work recorded below."
+            />
+          </div>
           <div className="sync-actions">
             {can('record_mortality') && (
               <Button variant="ghost" onClick={() => start('mortality')}>
@@ -595,7 +606,7 @@ export function BatchPage() {
                 const parsed = mortalityInputSchema.safeParse({
                   batchId: batch.id,
                   ...payload,
-                  recordedAt: new Date().toISOString(),
+                  recordedAt: recordedAtForDate(workDate),
                 });
                 if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Check the entry.');
                 setBusy(true);
@@ -618,7 +629,7 @@ export function BatchPage() {
                 const parsed = transferInputSchema.safeParse({
                   fromBatchId: batch.id,
                   ...payload,
-                  recordedAt: new Date().toISOString(),
+                  recordedAt: recordedAtForDate(workDate),
                 });
                 if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Check the entry.');
                 setBusy(true);
@@ -641,7 +652,7 @@ export function BatchPage() {
                 const parsed = saleInputSchema.safeParse({
                   batchId: batch.id,
                   ...payload,
-                  recordedAt: new Date().toISOString(),
+                  recordedAt: recordedAtForDate(workDate),
                 });
                 if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Check the entry.');
                 setBusy(true);
@@ -662,7 +673,7 @@ export function BatchPage() {
                 const parsed = vaccinationInputSchema.safeParse({
                   batchId: batch.id,
                   day: day as 12 | 21,
-                  recordedAt: new Date().toISOString(),
+                  recordedAt: recordedAtForDate(workDate),
                 });
                 if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Check the entry.');
                 setBusy(true);
@@ -687,7 +698,7 @@ export function BatchPage() {
                   kind: 'issue',
                   batchId: batch.id,
                   ...payload,
-                  recordedAt: new Date().toISOString(),
+                  recordedAt: recordedAtForDate(workDate),
                 });
                 if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Check the entry.');
                 setBusy(true);
@@ -709,7 +720,7 @@ export function BatchPage() {
                 const parsed = weightInputSchema.safeParse({
                   batchId: batch.id,
                   ...payload,
-                  recordedAt: new Date().toISOString(),
+                  recordedAt: recordedAtForDate(workDate),
                 });
                 if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Check the entry.');
                 setBusy(true);

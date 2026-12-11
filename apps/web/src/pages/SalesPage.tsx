@@ -3,12 +3,15 @@ import {
   allocationInputSchema,
   birdReturnInputSchema,
   formatPhone,
+  recordedAtForDate,
   saleInputSchema,
   stockMovementInputSchema,
+  toDateOnly,
 } from '@farmatics/shared';
 import type { NewRecord } from '@farmatics/sync';
 import { useAuth } from '../auth.js';
 import { AppLayout } from '../components/AppLayout.js';
+import { EventDateField } from '../components/EventDateField.js';
 import { Alert, Badge, Button, Field } from '../components/ui.js';
 import {
   allocationBalanceFor,
@@ -177,7 +180,7 @@ export function SalesPage() {
           busy={busy}
           onCancel={() => setAction(null)}
           onSave={(payload) => {
-            const recordedAt = new Date().toISOString();
+            const recordedAt = recordedAtForDate(payload.date);
             const allocationId = crypto.randomUUID();
 
             const parsed = allocationInputSchema.safeParse({
@@ -240,10 +243,10 @@ export function SalesPage() {
           batches={batches}
           busy={busy}
           onCancel={() => setAction(null)}
-          onSave={(payload) => {
+          onSave={({ date, ...payload }) => {
             const parsed = saleInputSchema.safeParse({
               ...payload,
-              recordedAt: new Date().toISOString(),
+              recordedAt: recordedAtForDate(date),
             });
             if (!parsed.success) {
               return fail(parsed.error.issues[0]?.message ?? 'Check the sale.');
@@ -260,10 +263,10 @@ export function SalesPage() {
           batches={batches}
           busy={busy}
           onCancel={() => setAction(null)}
-          onSave={(payload) => {
+          onSave={({ date, ...payload }) => {
             const parsed = birdReturnInputSchema.safeParse({
               ...payload,
-              recordedAt: new Date().toISOString(),
+              recordedAt: recordedAtForDate(date),
             });
             if (!parsed.success) {
               return fail(parsed.error.issues[0]?.message ?? 'Check the return.');
@@ -369,6 +372,7 @@ function AllocateForm({
     note?: string;
     stockItemId?: string;
     feedKg?: number;
+    date: string;
   }) => void;
   onCancel: () => void;
 }) {
@@ -379,6 +383,7 @@ function AllocateForm({
   const [stockItemId, setStockItemId] = useState('');
   const [feedKg, setFeedKg] = useState('');
   const [note, setNote] = useState('');
+  const [date, setDate] = useState(toDateOnly(new Date()));
 
   const feedWeight = feedKg.trim() ? Number(feedKg) : undefined;
   const feedIncomplete = feedWeight !== undefined && !stockItemId;
@@ -401,6 +406,7 @@ function AllocateForm({
             note: note.trim() || undefined,
             stockItemId: feedWeight !== undefined ? stockItemId : undefined,
             feedKg: feedWeight,
+            date,
           });
         }}
         noValidate
@@ -483,6 +489,7 @@ function AllocateForm({
           value={note}
           onChange={(event) => setNote(event.target.value)}
         />
+        <EventDateField value={date} onChange={setDate} />
         <Button
           type="submit"
           loading={busy}
@@ -520,6 +527,7 @@ function SellForm({
     buyer?: string;
     note?: string;
     unitPriceKes?: number;
+    date: string;
   }) => void;
   onCancel: () => void;
 }) {
@@ -528,6 +536,7 @@ function SellForm({
   const [price, setPrice] = useState('');
   const [buyer, setBuyer] = useState('');
   const [note, setNote] = useState('');
+  const [date, setDate] = useState(toDateOnly(new Date()));
 
   const allocation = allocations.find((item) => item.id === allocationId);
   const batch = batches.find((item) => item.id === allocation?.batchId);
@@ -552,6 +561,7 @@ function SellForm({
             buyer: buyer.trim() || undefined,
             note: note.trim() || undefined,
             unitPriceKes: price.trim() ? Number(price) : undefined,
+            date,
           });
         }}
         noValidate
@@ -595,6 +605,7 @@ function SellForm({
         />
         <Field label="Buyer" value={buyer} onChange={(event) => setBuyer(event.target.value)} />
         <Field label="Note" value={note} onChange={(event) => setNote(event.target.value)} />
+        <EventDateField value={date} onChange={setDate} />
         <Button type="submit" loading={busy} disabled={!allocation}>
           Save sale
         </Button>
@@ -613,12 +624,13 @@ function ReturnForm({
   allocations: SalesAllocation[];
   batches: ReturnType<typeof toBatches>;
   busy: boolean;
-  onSave: (payload: { allocationId: string; count: number; reason?: string }) => void;
+  onSave: (payload: { allocationId: string; count: number; reason?: string; date: string }) => void;
   onCancel: () => void;
 }) {
   const [allocationId, setAllocationId] = useState(allocations[0]?.id ?? '');
   const [count, setCount] = useState('');
   const [reason, setReason] = useState('');
+  const [date, setDate] = useState(toDateOnly(new Date()));
 
   return (
     <FormCard
@@ -634,6 +646,7 @@ function ReturnForm({
             allocationId,
             count: Number(count),
             reason: reason.trim() || undefined,
+            date,
           });
         }}
         noValidate
@@ -672,6 +685,7 @@ function ReturnForm({
           onChange={(event) => setReason(event.target.value)}
           placeholder="e.g. market closed"
         />
+        <EventDateField value={date} onChange={setDate} />
         <Button type="submit" loading={busy} disabled={!allocationId}>
           Save return
         </Button>

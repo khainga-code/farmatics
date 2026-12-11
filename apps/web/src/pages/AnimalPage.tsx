@@ -14,6 +14,7 @@ import {
   isTrackedSpecies,
   maxWeightKg,
   mortalityInputSchema,
+  recordedAtForDate,
   saleInputSchema,
   toDateOnly,
   transferInputSchema,
@@ -24,6 +25,7 @@ import {
 import type { NewRecord } from '@farmatics/sync';
 import { useAuth } from '../auth.js';
 import { AppLayout } from '../components/AppLayout.js';
+import { EventDateField } from '../components/EventDateField.js';
 import { Alert, Badge, Button, Field } from '../components/ui.js';
 import {
   allocationBalanceFor,
@@ -79,6 +81,7 @@ export function AnimalPage() {
   const [action, setAction] = useState<Action>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [workDate, setWorkDate] = useState(toDateOnly(new Date()));
 
   if (loading) {
     return (
@@ -166,6 +169,7 @@ export function AnimalPage() {
 
   function start(next: Exclude<Action, null>) {
     setError(null);
+    setWorkDate(toDateOnly(new Date()));
     setAction(next);
   }
 
@@ -340,6 +344,13 @@ export function AnimalPage() {
           <h2 className="card-title">Record work</h2>
         </div>
         <div className="card-body">
+          <div className="record-date">
+            <EventDateField
+              value={workDate}
+              onChange={setWorkDate}
+              hint="Applies to any work recorded below."
+            />
+          </div>
           <div className="sync-actions">
             {active && can('record_growth') && (
               <Button variant="ghost" onClick={() => start('weight')}>
@@ -424,7 +435,7 @@ export function AnimalPage() {
                   {
                     kind: 'weight',
                     animalId: animal.id,
-                    recordedAt: new Date().toISOString(),
+                    recordedAt: recordedAtForDate(workDate),
                     weightKg,
                     note,
                   },
@@ -443,7 +454,7 @@ export function AnimalPage() {
                   {
                     kind: 'health',
                     animalId: animal.id,
-                    recordedAt: new Date().toISOString(),
+                    recordedAt: recordedAtForDate(workDate),
                     note,
                   },
                   null,
@@ -462,7 +473,7 @@ export function AnimalPage() {
                   {
                     kind: 'mating',
                     animalId: animal.id,
-                    recordedAt: new Date().toISOString(),
+                    recordedAt: recordedAtForDate(workDate),
                     partnerId,
                     note,
                   },
@@ -481,7 +492,7 @@ export function AnimalPage() {
                   {
                     kind: 'pregnancy',
                     animalId: animal.id,
-                    recordedAt: new Date().toISOString(),
+                    recordedAt: recordedAtForDate(workDate),
                     result,
                     note,
                   },
@@ -497,7 +508,7 @@ export function AnimalPage() {
               onCancel={() => setAction(null)}
               busy={busy}
               onSave={async ({ offspringCount, note }) => {
-                const recordedAt = new Date().toISOString();
+                const recordedAt = recordedAtForDate(workDate);
                 const mirror = birthInputSchema.safeParse({
                   batchId: homeBatch.id,
                   count: offspringCount,
@@ -526,7 +537,7 @@ export function AnimalPage() {
               onCancel={() => setAction(null)}
               busy={busy}
               onSave={async ({ cause, causeCategory }) => {
-                const recordedAt = new Date().toISOString();
+                const recordedAt = recordedAtForDate(workDate);
                 const mirror = mortalityInputSchema.safeParse({
                   batchId: homeBatch.id,
                   count: 1,
@@ -558,7 +569,7 @@ export function AnimalPage() {
               onCancel={() => setAction(null)}
               busy={busy}
               onSave={async ({ buyer, unitPriceKes, note, allocationId }) => {
-                const recordedAt = new Date().toISOString();
+                const recordedAt = recordedAtForDate(workDate);
                 const mirror = saleInputSchema.safeParse({
                   batchId: homeBatch.id,
                   allocationId,
@@ -592,7 +603,7 @@ export function AnimalPage() {
               onCancel={() => setAction(null)}
               busy={busy}
               onSave={async ({ toBatchId, note }) => {
-                const recordedAt = new Date().toISOString();
+                const recordedAt = recordedAtForDate(workDate);
                 const mirror = transferInputSchema.safeParse({
                   fromBatchId: homeBatch.id,
                   toBatchId,
